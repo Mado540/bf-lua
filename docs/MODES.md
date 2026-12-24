@@ -1,0 +1,84 @@
+# Mode switches (ARM, flight modes) — how it works
+
+## What a "mode range" is in Betaflight
+
+Every mode — `ARMED`, `ANGLE`, `HORIZON`, `BEEPER`, `PREARM`,
+`CRASHFLIP` (turtle), `USER1..4`, `GPS RESCUE`, ... — is switched on when an
+**AUX channel is inside a range**. Betaflight stores up to **20** range slots.
+
+`MSP_MODE_RANGES` (34) returns 20 × 4 bytes:
+
+| byte | field | meaning |
+|---|---|---|
+| 0 | `permanentId` | which mode (ID from the FC's own box list) |
+| 1 | `auxChannelIndex` | 0 = AUX1 = radio channel 5 (AETR + AUX1..), 1 = AUX2 = ch6, ... |
+| 2 | `startStep` | range start |
+| 3 | `endStep` | range end |
+
+Steps are 0..48 and map to microseconds: `value = 900 + 25 * step`
+(0 = 900 µs, 24 = 1500 µs, 48 = 2100 µs).
+A slot with aux = 0 and start = end = 0 is unused ("empty").
+
+Example: `ARMED  AUX1  16-48` → ARM is active while AUX1 (ch5) is above
+1300 µs. Mode names and IDs come from the FC: `MSP_BOXNAMES` (116, names
+separated by `;`) and `MSP_BOXIDS` (119, one permanentId byte per name), both
+paged (page 0 = first 32 active boxes). The tool reads them at page entry, so
+names always match the firmware build.
+
+## What the radio sends
+
+Switches are mapped to channels in the EdgeTX model (Mixes). For the
+"move the switch" capture the tool reads **the radio's own channel outputs**
+with `getValue("ch5")` … `getValue("ch16")`:
+
+- EdgeTX channel value: −1024..+1024 = −100%..+100%
+- microseconds: `µs = 1500 + value / 2` (so ±1024 → 988..2012 µs)
+- step: `round((µs − 900) / 25)`, clamped to 0..48
+
+## Using the MODES page (page 4)
+
+`PAGE>` cycles pages 1 (info) → 2 (motor) → 3 (map) → 4 (modes) → 1.
+Header: `MODES n/20` (how many slots are in use).
+
+List rows: `NN NAME  AUXx a-b` or `NN (empty)`.
+
+- **Dial** = select slot (1..20)
+- **ENTER** = edit slot → wizard:
+  1. **Mode**: dial to pick the function (list read from the FC), ENTER.
+  2. **Switch capture**: toggle the switch a few times, then **leave it in
+     the ON position** and press ENTER. The tool watches AUX1..AUX12
+     (ch5..ch16), picks the channel that moved the most, and computes the
+     range:
+     - ON position is the high side → `start = mid`, `end = 48`
+     - ON position is the low side → `start = 0`, `end = mid`
+
+     where `mid` is the midpoint between the observed min and max
+     (converted µs → step). If the channel did not move enough:
+     "move the switch more".
+  3. **Confirm**: shows `slot N NAME`, `AUXx steps a-b`, and the old slot
+     contents. Press **ENTER twice** (`ENT=save (1/2)` → `ENTER again to
+     SAVE!` → `(2/2)`): the tool sends `MSP_SET_MODE_RANGE` (35) with
+     `{slotIndex(0..19), permanentId, auxChannelIndex, startStep, endStep}`
+     and then `MSP_EEPROM_WRITE` (250). After that it re-reads
+     `MSP_MODE_RANGES` and shows the updated slot.
+- **EXIT** aborts without writing (and returns to page 1).
+- Writing needs no motor activity at all; the motor pages are not involved.
+
+## Practical notes
+
+- **2-position switch**: toggle off→on, leave ON, ENTER. Typical result is
+  `24-48` (ON high) or `0-24` (ON low).
+- **3-position switch**: when configuring a mode for one side position,
+  toggle only between that position and the **adjacent** one (not the
+  opposite end), otherwise the midpoint lands in the middle and the middle
+  position might trigger as well. Example: up=low, mid=middle, down=high;
+  for "up" toggle up↔mid (observed −1024..0 → range 0..mid-low step).
+- **ARM**: put it on a 2-position switch. Check with page 2: header must show
+  `armed:no` when the switch is off and `armed:ARMED!` when you flip it ON
+  (throttle low, props off).
+- Slot limit: 20. The header shows how many are used.
+- To move a mode to another slot: edit the new slot with the same mode and
+  clear/replace the old one by assigning it something else (or leave it — two
+  ranges for the same mode are OR-ed).
+- The FC validates writes: EEPROM/reboot is refused while armed, and only
+  valid mode IDs are accepted.

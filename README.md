@@ -16,10 +16,16 @@ radio without a computer:
   it writes the corrected `MSP2_SET_MOTOR_OUTPUT_REORDERING` (0x3002) + EEPROM
   save. This is the "Reorder motors" wizard from Betaflight Configurator,
   done from the radio.
+- **Page 4 — MODES**: lists the FC's mode-range slots (ARMED, ANGLE, HORIZON,
+  BEEPER, PREARM, CRASHFLIP, USER1..4, GPS RESCUE ...) with AUX channel and
+  step range; a wizard lets you pick a slot, pick the mode (names read from the
+  FC), capture the switch by moving it on the radio, and writes
+  `MSP_SET_MODE_RANGE` (35) + EEPROM. See [docs/MODES.md](docs/MODES.md) for
+  how mode ranges and the capture work.
 
-Page keys (`PAGE>` / `PAGE<`) cycle pages; `EXIT` on page 2/3 zeroes the motors
-and returns to page 1; `EXIT` on page 1 quits the script (`long EXIT` always
-force-quits).
+Page keys (`PAGE>` / `PAGE<`) cycle pages 1 → 2 → 3 → 4 → 1; `EXIT` on page
+2/3/4 zeroes the motors and returns to page 1; `EXIT` on page 1 quits the
+script (`long EXIT` always force-quits).
 
 ## Requirements
 

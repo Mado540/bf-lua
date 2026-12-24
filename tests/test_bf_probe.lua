@@ -26,6 +26,13 @@ lcd = {
   clear = function() screen = {} end,
   drawText = function(x, y, s, f) screen[#screen + 1] = { y = y, s = tostring(s) } end,
 }
+CHVALS = {}
+function getValue(name)
+  local n = tonumber(string.match(tostring(name), "^ch(%d+)$"))
+  if not n then return 0 end
+  return CHVALS[n] or 0
+end
+
 local function screenText()
   local t = {}
   for _, l in ipairs(screen) do t[#t + 1] = l.s end
@@ -42,6 +49,7 @@ function getVersion() return "2.10.4" end
 
 -- fake FC state
 local FC = {
+  modeRanges = { { 0, 0, 16, 48 }, { 1, 1, 8, 24 }, { 37, 1, 32, 48 } },
   armed = false,
   motorCount = 4,
   setMotor = {},        -- last MSP_SET_MOTOR payload bytes
@@ -108,15 +116,8 @@ local function handleRequest(ver, cmd, p)
       pushReply(1, cmd, { 0, 0, a, b, c, d, 4, 14, 1, 0 })
     elseif cmd == 34 then
       local d = {}
-      local slots = {
-        { 0, 0, 16, 48 },   -- arm
-        { 1, 1, 8, 24 },    -- angle
-        { 37, 1, 32, 48 },  -- beeper
-        { 0, 0, 0, 0 },
-        { 0, 0, 0, 0 },
-      }
       for s = 1, 20 do
-        local sl = slots[s] or { 0, 0, 0, 0 }
+        local sl = FC.modeRanges[s] or { 0, 0, 0, 0 }
         d[#d + 1] = sl[1]; d[#d + 1] = sl[2]; d[#d + 1] = sl[3]; d[#d + 1] = sl[4]
       end
       pushReply(1, cmd, d)                                  -- 80 bytes (chunked)
@@ -147,6 +148,19 @@ local function handleRequest(ver, cmd, p)
         d[#d + 1] = 0; d[#d + 1] = 0
       end
       pushReply(1, cmd, d)
+    elseif cmd == 116 then
+      local names = "ARM;ANGLE;HORIZON;BEEPER;PREARM;"
+      local d = {}
+      for i = 1, #names do d[#d + 1] = string.byte(names, i) end
+      pushReply(1, cmd, d)
+    elseif cmd == 119 then
+      pushReply(1, cmd, { 0, 1, 2, 37, 38 })
+    elseif cmd == 35 then
+      FC.modeSet = {}
+      for i = 1, #p do FC.modeSet[i] = p[i] end
+      local idx = p[1] + 1
+      FC.modeRanges[idx] = { p[2], p[3], p[4], p[5] }
+      pushReply(1, cmd, {})
     elseif cmd == 42 then
       pushReply(1, cmd, { 3, 0 })      -- QUADX, yaw not reversed
     elseif cmd == 250 then
@@ -327,7 +341,8 @@ check(FC.setMotor[1] == 0xE8, "exit motor page zeroes")
 check(has("API"), "back to probe page")
 
 -- page 3: MAP
-ev(EVT_VIRTUAL_PREV_PAGE)     -- from page 1 -> page 3
+ev(EVT_VIRTUAL_NEXT_PAGE)     -- page 1 -> 2
+ev(EVT_VIRTUAL_NEXT_PAGE)     -- page 2 -> 3
 ticks(150)
 check(has("MAP QUADX"), "map page shows mixer")
 check(has("map 1 2 3 4"), "map shows current reordering")
@@ -366,6 +381,44 @@ ev(EVT_VIRTUAL_EXIT)
 ticks(5)
 check(FC.setMotor[1] == 0xE8, "exit map page zeroes")
 check(has("API"), "back to probe page 2")
+
+-- page 4: MODES
+ev(EVT_VIRTUAL_PREV_PAGE)   -- from page 1 -> page 4
+ticks(250)
+check(has("MODES 3/20"), "modes page shows count")
+check(has("AUX1 16-48"), "modes list shows slot 1")
+
+ev(EVT_VIRTUAL_NEXT)        -- msel 1 -> 2
+ev(EVT_VIRTUAL_NEXT)        -- 2 -> 3
+ticks(3)
+ev(EVT_VIRTUAL_ENTER)       -- mode select
+ticks(3)
+check(has("WIZ slot 3: mode"), "mode select view")
+check(has(">BEEPER"), "preselect current mode BEEPER")
+ev(EVT_VIRTUAL_ENTER)       -- -> capture
+ticks(3)
+check(has("Toggle the switch"), "capture view")
+CHVALS[7] = -1024; ticks(3)
+CHVALS[7] = 1024; ticks(3)
+CHVALS[7] = -1024; ticks(2)
+CHVALS[7] = 1024; ticks(3)
+ev(EVT_VIRTUAL_ENTER)       -- capture with switch ON (high)
+ticks(5)
+check(has("steps 24-48"), "capture computes steps 24-48 on AUX3")
+ev(EVT_VIRTUAL_ENTER)       -- confirm 1/2
+ticks(3)
+ev(EVT_VIRTUAL_ENTER)       -- save
+ticks(120)
+check(FC.modeSet ~= nil and FC.modeSet[1] == 2 and FC.modeSet[2] == 37
+      and FC.modeSet[3] == 2 and FC.modeSet[4] == 24 and FC.modeSet[5] == 48,
+      "MSP_SET_MODE_RANGE payload {2,37,2,24,48}")
+check(FC.eeprom ~= nil and FC.eeprom >= 2, "EEPROM written after mode set")
+check(has("AUX3 24-48"), "modes list re-read shows AUX3 24-48")
+
+FC.setMotor = {}
+ev(EVT_VIRTUAL_EXIT)
+ticks(5)
+check(has("API"), "back to probe page from modes")
 
 -- exit on probe page -> quit
 check(S.run(EVT_VIRTUAL_EXIT) == 1, "exit on probe page returns 1")
