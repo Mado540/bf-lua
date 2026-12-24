@@ -1,8 +1,11 @@
 # bf-lua — Betaflight tool for EdgeTX radios
 
-A single-file EdgeTX Lua tool (`bf_probe.lua`) that talks to Betaflight over
-**MSP over CRSF telemetry** (ELRS / Crossfire), so you can do field work from the
-radio without a computer:
+EdgeTX Lua tools for Betaflight that talk over **MSP over CRSF telemetry**
+(ELRS / Crossfire), so you can do field work from the radio without a computer.
+
+Two tools (both go to `SCRIPTS/TOOLS/`):
+
+### `bf_probe.lua` — 3 pages (PAGE> cycles 1 → 2 → 3 → 1)
 
 - **Page 1 — INFO** (read-only): API version, FC variant/version, motor count,
   motor protocol (DShot150/300/600 ...), bidirectional DShot, feature mask,
@@ -16,16 +19,21 @@ radio without a computer:
   it writes the corrected `MSP2_SET_MOTOR_OUTPUT_REORDERING` (0x3002) + EEPROM
   save. This is the "Reorder motors" wizard from Betaflight Configurator,
   done from the radio.
-- **Page 4 — MODES**: lists the FC's mode-range slots (ARMED, ANGLE, HORIZON,
-  BEEPER, PREARM, CRASHFLIP, USER1..4, GPS RESCUE ...) with AUX channel and
-  step range; a wizard lets you pick a slot, pick the mode (names read from the
-  FC), capture the switch by moving it on the radio, and writes
-  `MSP_SET_MODE_RANGE` (35) + EEPROM. See [docs/MODES.md](docs/MODES.md) for
-  how mode ranges and the capture work.
-
-Page keys (`PAGE>` / `PAGE<`) cycle pages 1 → 2 → 3 → 4 → 1; `EXIT` on page
-2/3/4 zeroes the motors and returns to page 1; `EXIT` on page 1 quits the
+Page keys (`PAGE>` / `PAGE<`) cycle pages 1 → 2 → 3 → 1; `EXIT` on page
+2/3 zeroes the motors and returns to page 1; `EXIT` on page 1 quits the
 script (`long EXIT` always force-quits).
+
+### `bf_modes.lua` — MODES editor (separate Tools entry)
+Lists the FC's mode-range slots (ARMED, ANGLE, HORIZON, BEEPER, PREARM,
+CRASHFLIP, USER1..4, GPS RESCUE ...) with AUX channel and step range; a wizard
+lets you pick a slot, pick the mode (names read from the FC), capture the
+switch by moving it on the radio, and writes `MSP_SET_MODE_RANGE` (35) + EEPROM.
+See [docs/MODES.md](docs/MODES.md) for how mode ranges and the capture work.
+
+> Why two files: on 128×64 radios (Boxer) the Lua heap is small — a single
+> script with probe + motor + map + modes together failed to load with
+> "script panic, not enough memory". Splitting the modes editor into its own
+> tool keeps both files within the limit.
 
 ## Requirements
 
@@ -39,13 +47,14 @@ script (`long EXIT` always force-quits).
 
 ## Install
 
-Copy `bf_probe.lua` to the SD card:
+Copy both files to the SD card:
 
 ```
 SCRIPTS/TOOLS/bf_probe.lua
+SCRIPTS/TOOLS/bf_modes.lua
 ```
 
-Then on the radio: `SYS` → **Tools** → `bf_probe`.
+Then on the radio: `SYS` → **Tools** → `bf_probe` / `bf_modes`.
 
 ## Safety
 

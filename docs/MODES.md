@@ -35,9 +35,12 @@ with `getValue("ch5")` … `getValue("ch16")`:
 - microseconds: `µs = 1500 + value / 2` (so ±1024 → 988..2012 µs)
 - step: `round((µs − 900) / 25)`, clamped to 0..48
 
-## Using the MODES page (page 4)
+## Using the MODES editor (`bf_modes.lua`)
 
-`PAGE>` cycles pages 1 (info) → 2 (motor) → 3 (map) → 4 (modes) → 1.
+The modes editor is a separate Tools entry (`SYS` → Tools → `bf_modes`); on
+128×64 radios the combined probe+motor+map+modes script ran out of Lua memory,
+so it lives in its own file (same MSP transport).
+
 Header: `MODES n/20` (how many slots are in use).
 
 List rows: `NN NAME  AUXx a-b` or `NN (empty)`.
@@ -61,7 +64,7 @@ List rows: `NN NAME  AUXx a-b` or `NN (empty)`.
      `{slotIndex(0..19), permanentId, auxChannelIndex, startStep, endStep}`
      and then `MSP_EEPROM_WRITE` (250). After that it re-reads
      `MSP_MODE_RANGES` and shows the updated slot.
-- **EXIT** aborts without writing (and returns to page 1).
+- **EXIT** aborts the wizard without writing; EXIT on the list quits the tool.
 - Writing needs no motor activity at all; the motor pages are not involved.
 
 ## Practical notes
