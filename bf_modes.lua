@@ -29,6 +29,7 @@ local mwChan = 0
 local mwSt, mwEn = 0, 48
 local mwConfirm = 0
 local armed, armedKnown = true, false
+local armDis = 0
 local tStatus = 0
 local msg, msgUntil = "", 0
 local later = nil
@@ -338,6 +339,29 @@ local function modesKey(event)
   end
 end
 
+local DISN = { "NOGYRO", "FAILSAFE", "RXFAIL", "NOTDISARM", "BOXFAIL", "RUNAWAY",
+  "CRASH", "THROT", "ANGLE", "GRACE", "NOPREARM", "LOAD", "CALIB", "CLI", "CMS",
+  "BST", "MSP", "PARALYZE", "GPS", "RESC", "DSHTLM", "REBOOT", "BITBANG", "ACCCAL",
+  "MOTPROTO", "CRASHFLIP", "ALTHOLD", "POSHOLD", "AUTO", "ARMSW" }
+
+local function disStr(dis)
+  if not dis or dis == 0 then return "" end
+  local out = ""
+  local p = 1
+  for i = 1, 30 do
+    if math.floor(dis / p) % 2 == 1 then
+      local n = DISN[i]
+      if #out + #n + 1 <= 26 then
+        if #out > 0 then out = out .. " " end
+        out = out .. n
+      end
+    end
+    p = p * 2
+  end
+  if #out == 0 then return "dis:?" end
+  return "dis:" .. out
+end
+
 -- draw
 local function draw()
   lcd.clear()
@@ -402,6 +426,7 @@ local function draw()
       lcd.drawText(0, 7 + (j + 2) * 7, (i == msel and ">" or " ") .. txt, SMLSIZE)
     end
   end
+  lcd.drawText(0, 42, trim(disStr(armDis), 30), SMLSIZE)
   local hl = (now() < msgUntil) and msg or "dial=slot ENT=edit"
   lcd.drawText(0, 56, trim(hl, 28), SMLSIZE)
 end
@@ -506,6 +531,11 @@ function run(event, touchState)
                local fl = (d[7] or 0) + (d[8] or 0) * 256 + (d[9] or 0) * 65536 + (d[10] or 0) * 16777216
                armed = (fl % 2) == 1
                armedKnown = true
+               local bc = d[16] or 0
+               local b = 18 + bc
+               if d[b + 3] then
+                 armDis = (d[b] or 0) + (d[b + 1] or 0) * 256 + (d[b + 2] or 0) * 65536 + (d[b + 3] or 0) * 16777216
+               end
              end
            end) then
           tStatus = t + 100

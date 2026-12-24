@@ -96,8 +96,12 @@ local function handleRequest(cmd, p)
     local fl = FC.armed and 1 or 0
     local d = { 0, 0, 0, 0, 0, 0, fl, 0, 0, 0, 0, 0, 0, 4, 0 }
     d[#d + 1] = 0
-    d[#d + 1] = 1
-    d[#d + 1] = 0; d[#d + 1] = 0; d[#d + 1] = 0; d[#d + 1] = 0
+    d[#d + 1] = 30
+    local dd = FC.armDis or 0
+    d[#d + 1] = dd % 256
+    d[#d + 1] = math.floor(dd / 256) % 256
+    d[#d + 1] = math.floor(dd / 65536) % 256
+    d[#d + 1] = math.floor(dd / 16777216) % 256
     d[#d + 1] = 0
     d[#d + 1] = 30; d[#d + 1] = 0
     d[#d + 1] = 4
@@ -242,5 +246,13 @@ ev(EVT_VIRTUAL_EXIT)
 ticks(3)
 check(has("MODES"), "EXIT aborts wizard back to list")
 check(S.run(EVT_VIRTUAL_EXIT) == 1, "EXIT on list quits")
+
+-- arming disable flags display (NOPREARM = bit 10)
+FC.armDis = 1024
+ticks(150)
+check(has("dis:NOPREARM"), "displays arming-disable reason")
+FC.armDis = 0
+ticks(150)
+check(not has("dis:"), "no dis line when 0")
 
 print(fails == 0 and "ALL OK" or ("FAILS=" .. fails))

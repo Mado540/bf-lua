@@ -83,6 +83,13 @@ List rows: `NN NAME  AUXx a-b` or `NN (empty)`.
   `armed:no` when the switch is off and `armed:ARMED!` when you flip it ON
   (throttle low, props off).
 - Slot limit: 20. The header shows how many are used.
+- If the quad will not arm, the bottom of the list view shows a `dis:...`
+  line — Betaflight's arming-disable flags (same reasons Configurator shows):
+  `GRACE` (wait ~2 s after power), `THROT` (throttle not low), `NOPREARM`
+  (PREARM mode configured but not active), `RXFAIL`/`FAILSAFE` (no link),
+  `CALIB` (gyro/acc calibrating), `CLI`, `MSP` (configurator open),
+  `MOTPROTO`, `ANGLE`/`ACCCAL` (needs accelerometer calibration), ...
+  No line = nothing is blocking arming.
 - To move a mode to another slot: edit the new slot with the same mode and
   clear/replace the old one by assigning it something else (or leave it — two
   ranges for the same mode are OR-ed).
