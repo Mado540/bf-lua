@@ -1,0 +1,94 @@
+# bf-lua — Betaflight tool for EdgeTX radios
+
+A single-file EdgeTX Lua tool (`bf_probe.lua`) that talks to Betaflight over
+**MSP over CRSF telemetry** (ELRS / Crossfire), so you can do field work from the
+radio without a computer:
+
+- **Page 1 — INFO** (read-only): API version, FC variant/version, motor count,
+  motor protocol (DShot150/300/600 ...), bidirectional DShot, feature mask,
+  mode-range count, CLI setting info (`0x3011`).
+- **Page 2 — MOTOR**: spin motors individually or all (1050–1200, 3 s watchdog,
+  auto-zero), DShot beep (identify motor), **motor direction** (DShot cmd 7/8
+  + save), live RPM / error % / temperature (bidirectional DShot).
+- **Page 3 — MAP**: shows the mixer (QUADX / QUADX1234) with the expected motor
+  layout and the current `motor_output_reordering`; a wizard spins M1..M4 one
+  at a time, you pick the corner each motor is spinning at (FL/FR/RL/RR), and
+  it writes the corrected `MSP2_SET_MOTOR_OUTPUT_REORDERING` (0x3002) + EEPROM
+  save. This is the "Reorder motors" wizard from Betaflight Configurator,
+  done from the radio.
+
+Page keys (`PAGE>` / `PAGE<`) cycle pages; `EXIT` on page 2/3 zeroes the motors
+and returns to page 1; `EXIT` on page 1 quits the script (`long EXIT` always
+force-quits).
+
+## Requirements
+
+- EdgeTX 2.10.x, monochrome 128x64 radio (tested on RadioMaster Boxer)
+- Internal (or external) ELRS/Crossfire link running CRSF, telemetry ON in
+  Betaflight (Receiver tab → Telemetry) — **without `FEATURE_TELEMETRY` there is
+  no MSP over CRSF** (the telemetry task is gated by that feature in firmware)
+- Tested against Betaflight **2026.6.1** (MSP API 1.48), DShot + bidirectional
+  DShot, 4 motors, QUADX
+- Recommend `Telem Ratio` 1:4 or 1:8 on ELRS (1:64 makes replies slow/timeout)
+
+## Install
+
+Copy `bf_probe.lua` to the SD card:
+
+```
+SCRIPTS/TOOLS/bf_probe.lua
+```
+
+Then on the radio: `SYS` → **Tools** → `bf_probe`.
+
+## Safety
+
+**PROPS OFF.** Bench only. Battery connected (motors need pack power; USB alone
+does not power ESCs). The script:
+
+- zeroes the motors at start, on spin timeout (3 s), on STOP, when leaving
+  page 2/3, on EXIT, and when it sees `armed`
+- refuses to spin / run the wizard unless it has read a "disarmed" status from
+  the FC (`MSP_STATUS_EX` armed flag)
+- EEPROM writes only after an explicit double ENTER confirm
+- never touches receiver/port configuration
+
+Note: Betaflight does not time out `motor_disarmed[]` by itself — if the radio
+link is lost while a motor is spinning it stays at the last value. Keep the
+spin window short, values low, the quad fixed and the radio close.
+
+## MSP notes (Betaflight 2026.6.1)
+
+- `MSP2_CLI_SETTING` (0x3010) **get** returns ERR on 2026.6.1 (reply buffer is
+  sized from the request name — fixed in later master); **set** (`"name=value"`)
+  works. `MSP2_CLI_SETTING_INFO` (0x3011) works.
+- `MSP2_CLI_COMMAND` (0x3012) is only compiled for SITL, not on real FCs.
+- `MSP2_SEND_DSHOT_COMMAND` (0x3003): `[type(1=blocking), motorIndex(0..n-1 or 255),
+  count, cmd...]`; cmd 1..5 beacon, 7 normal, 8 reversed, 12 save.
+- `MSP2_SET_MOTOR_OUTPUT_REORDERING` (0x3002): `[count, v0..v(n-1)]` — logical
+  motor i drives physical output `v[i]`; `MSP2_MOTOR_OUTPUT_REORDERING` (0x3001)
+  reads `[MAX_SUPPORTED_MOTORS(8), v0..v7]`.
+- Motor page telemetry: `MSP_MOTOR_TELEMETRY` (139) = `count`, then per motor
+  13 bytes: u32 rpm, u16 invalidPct (/100 = %), u8 temp, u16 voltage, u16 current,
+  u16 mAh.
+
+## Tests
+
+Offline harness (Lua 5.4 via `lupa`), fakes the FC and checks the MSP
+transport, chunking, probe values, motor page (spin/zero/armed block/beep/dir)
+and the map wizard (corner choices -> reorder -> 0x3002 payload):
+
+```bash
+python3 - <<'PY'
+from lupa import LuaRuntime
+L = LuaRuntime(unpack_returned_tuples=True)
+L.execute(open('tests/test_bf_probe.lua').read())
+PY
+```
+
+Run from the repository root (the harness loads `bf_probe.lua` from the
+current directory).
+
+## License
+
+MIT
