@@ -48,6 +48,9 @@ List rows: `NN NAME  AUXx a-b` or `NN (empty)`.
 - **Dial** = select slot (1..20)
 - **ENTER** = edit slot → wizard:
   1. **Mode**: dial to pick the function (list read from the FC), ENTER.
+     The last entry in the list is `(clear)` — it empties the slot
+     (writes perm 0 / aux 0 / steps 0-0, slot shows as `(empty)`), useful for
+     cleaning up junk or unwanted ranges.
   2. **Switch capture**: toggle the switch a few times, then **leave it in
      the ON position** and press ENTER. The tool watches AUX1..AUX12
      (ch5..ch16), picks the channel that moved the most, and computes the

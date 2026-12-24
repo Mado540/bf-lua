@@ -233,6 +233,11 @@ local function modeCount()
   return n
 end
 
+local function modeNameAt(i)
+  if boxList and i >= 1 and i <= #boxList then return boxList[i].name end
+  return "(clear)"
+end
+
 local function modesKey(event)
   local nxt = (event == EVT_VIRTUAL_NEXT or event == EVT_VIRTUAL_NEXT_REPT
                or event == EVT_VIRTUAL_INC or event == EVT_VIRTUAL_INC_REPT)
@@ -260,14 +265,22 @@ local function modesKey(event)
     return
   end
   if mw == 1 then
+    local total = #boxList + 1
     if nxt then
-      mwMode = (mwMode % #boxList) + 1
+      mwMode = (mwMode % total) + 1
     elseif prv then
-      mwMode = ((mwMode - 2) % #boxList) + 1
+      mwMode = ((mwMode - 2) % total) + 1
     elseif event == EVT_VIRTUAL_ENTER then
-      mwMn, mwMx = {}, {}
-      mwChan = 0
-      mw = 2
+      if mwMode > #boxList then
+        mwSt, mwEn = 0, 0
+        mwChan = 0
+        mwConfirm = 0
+        mw = 3
+      else
+        mwMn, mwMx = {}, {}
+        mwChan = 0
+        mw = 2
+      end
     end
     return
   end
@@ -296,9 +309,12 @@ local function modesKey(event)
   if mw == 3 then
     if event == EVT_VIRTUAL_ENTER then
       if mwConfirm >= 1 then
-        local perm = boxList[mwMode].id
-        local aux = mwChan - 1
-        local payload = { msel - 1, perm, aux, mwSt, mwEn }
+        local payload
+        if mwMode > #boxList then
+          payload = { msel - 1, 0, 0, 0, 0 }
+        else
+          payload = { msel - 1, boxList[mwMode].id, mwChan - 1, mwSt, mwEn }
+        end
         later = nil
         mw = 0
         mwConfirm = 0
@@ -329,8 +345,8 @@ local function draw()
     lcd.drawText(0, 0, "WIZ slot " .. msel .. ": mode", SMLSIZE)
     for j = -2, 2 do
       local i = mwMode + j
-      if i >= 1 and i <= #boxList then
-        lcd.drawText(0, 7 + (j + 2) * 7, (i == mwMode and ">" or " ") .. trim(boxList[i].name, 14), SMLSIZE)
+      if i >= 1 and i <= #boxList + 1 then
+        lcd.drawText(0, 7 + (j + 2) * 7, (i == mwMode and ">" or " ") .. trim(modeNameAt(i), 14), SMLSIZE)
       end
     end
     lcd.drawText(0, 56, "dial=mode  ENT=next", SMLSIZE)
@@ -353,8 +369,12 @@ local function draw()
     return
   end
   if mw == 3 then
-    lcd.drawText(0, 0, "slot " .. msel .. " " .. trim(boxList[mwMode].name, 10), SMLSIZE)
-    lcd.drawText(0, 7, "AUX" .. mwChan .. "  steps " .. mwSt .. "-" .. mwEn, SMLSIZE)
+    lcd.drawText(0, 0, "slot " .. msel .. " " .. trim(modeNameAt(mwMode), 10), SMLSIZE)
+    if mwMode > #boxList then
+      lcd.drawText(0, 7, "clear slot (empty)", SMLSIZE)
+    else
+      lcd.drawText(0, 7, "AUX" .. mwChan .. "  steps " .. mwSt .. "-" .. mwEn, SMLSIZE)
+    end
     local old = mr and mr[msel]
     if modeUsed(old) then
       lcd.drawText(0, 14, "old AUX" .. (old.aux + 1) .. " " .. old.st .. "-" .. old.en, SMLSIZE)

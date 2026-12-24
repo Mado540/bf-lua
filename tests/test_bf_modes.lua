@@ -212,10 +212,32 @@ check(FC.modeSet ~= nil and FC.modeSet[1] == 0 and FC.modeSet[2] == 0
 check(FC.eeprom == 1, "EEPROM written")
 check(has("AUX3 24-48"), "list re-read shows new slot")
 
+-- clear slot 2: select slot 2, ENTER, dial to last item (clear), ENTER, confirm x2
+ev(EVT_VIRTUAL_NEXT)          -- msel 1 -> 2
+ticks(3)
+ev(EVT_VIRTUAL_ENTER)         -- mode select (preselect ARM idx 1)
+ticks(5)
+check(has("WIZ slot 2: mode"), "mode select slot 2")
+-- slot 2 has ANGLE (idx 2), clear is idx 6 -> need +4 NEXT
+for i = 1, 4 do ev(EVT_VIRTUAL_NEXT) end
+ticks(3)
+check(has(">(clear)"), "clear entry visible")
+ev(EVT_VIRTUAL_ENTER)
+ticks(5)
+check(has("clear slot (empty)"), "clear confirm view")
+ev(EVT_VIRTUAL_ENTER)
+ticks(3)
+ev(EVT_VIRTUAL_ENTER)
+ticks(150)
+check(FC.modeSet ~= nil and FC.modeSet[1] == 1 and FC.modeSet[2] == 0
+      and FC.modeSet[3] == 0 and FC.modeSet[4] == 0 and FC.modeSet[5] == 0,
+      "clear writes {1,0,0,0,0}")
+check(has("02 (empty)"), "slot 2 now shown empty")
+
 -- wizard abort via EXIT (mid wizard), then quit
 ev(EVT_VIRTUAL_ENTER)
 ticks(5)
-check(has("WIZ slot 1: mode"), "wizard again")
+check(has("WIZ slot 2: mode"), "wizard again")
 ev(EVT_VIRTUAL_EXIT)
 ticks(3)
 check(has("MODES"), "EXIT aborts wizard back to list")
