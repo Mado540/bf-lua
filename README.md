@@ -4,13 +4,14 @@ EdgeTX Lua tools for Betaflight that talk over **MSP over CRSF telemetry**
 (ELRS / Crossfire), so you can do field work from the radio without a computer.
 
 > **IMPORTANT — telemetry must be ON in Betaflight.**
-> Both `bf_probe.lua` and `bf_modes.lua` need `FEATURE_TELEMETRY` enabled in
-> Betaflight (Configurator: **Receiver** tab → **Telemetry** ON; CLI:
-> `feature TELEMETRY`). If telemetry is switched OFF, **neither script works**:
-> Betaflight does not handle MSP-over-CRSF requests and the scripts cannot
-> read data, test motors or edit modes.
+> All three scripts (`bf_probe.lua`, `bf_modes.lua`, `bf_blackbox.lua`) need
+> `FEATURE_TELEMETRY` enabled in Betaflight (Configurator: **Receiver** tab →
+> **Telemetry** ON; CLI: `feature TELEMETRY`). If telemetry is switched OFF,
+> **none of the scripts work**: Betaflight does not handle MSP-over-CRSF
+> requests and the scripts cannot read data, test motors, edit modes or
+> check/erase blackbox flash.
 
-Two tools (both go to `SCRIPTS/TOOLS/`):
+Three tools (all go to `SCRIPTS/TOOLS/`):
 
 ### `bf_probe.lua` — 3 pages (PAGE> cycles 1 → 2 → 3 → 1)
 
@@ -37,10 +38,22 @@ lets you pick a slot, pick the mode (names read from the FC), capture the
 switch by moving it on the radio, and writes `MSP_SET_MODE_RANGE` (35) + EEPROM.
 See [docs/MODES.md](docs/MODES.md) for how mode ranges and the capture work.
 
-> Why two files: on 128×64 radios (Boxer) the Lua heap is small — a single
+### `bf_blackbox.lua` — BLACKBOX status + erase (separate Tools entry)
+- **Page 1 — BLACKBOX**: shows armed state, blackbox device + sample rate,
+  onboard flash size / used / free and state (`READY`, `FULL - erase!`,
+  `NO FLASH`, `NOT READY`, `erasing...`). `ENTER` refreshes, values also
+  auto-refresh about once a second.
+- **Page 2 — ERASE FLASH** (`PAGE>`/`PAGE<` switches pages): erases all logs
+  on the onboard flash with a double-ENTER confirm, only when the FC is
+  disarmed and the blackbox device is `FLASH`. `EXIT` goes back.
+- `.bbl` logs are downloaded over USB in Betaflight Configurator (Blackbox
+  tab → Mass Storage mode), not over CRSF. See
+  [docs/BLACKBOX.md](docs/BLACKBOX.md).
+
+> Why separate files: on 128×64 radios (Boxer) the Lua heap is small — a single
 > script with probe + motor + map + modes together failed to load with
-> "script panic, not enough memory". Splitting the modes editor into its own
-> tool keeps both files within the limit.
+> "script panic, not enough memory". Keeping the motor/map probe, modes editor
+> and blackbox tool as separate Tools entries keeps each file within the limit.
 
 ## Requirements
 
@@ -51,24 +64,26 @@ See [docs/MODES.md](docs/MODES.md) for how mode ranges and the capture work.
   on Boxer and TX16S.
 - Internal (or external) ELRS/Crossfire link running CRSF
 - **Telemetry ON in Betaflight** (Configurator: Receiver tab → Telemetry;
-  CLI: `feature TELEMETRY`) for **both** scripts — without `FEATURE_TELEMETRY`
-  there is no MSP over CRSF (the telemetry task is gated by that feature in
-  firmware), so `bf_probe.lua` and `bf_modes.lua` do not work when telemetry
-  is off
+  CLI: `feature TELEMETRY`) for **all three scripts** — without
+  `FEATURE_TELEMETRY` there is no MSP over CRSF (the telemetry task is gated
+  by that feature in firmware), so `bf_probe.lua`, `bf_modes.lua` and
+  `bf_blackbox.lua` do not work when telemetry is off
 - Tested against Betaflight **2026.6.1** (MSP API 1.48), DShot + bidirectional
   DShot, 4 motors, QUADX
 - Recommend `Telem Ratio` 1:4 or 1:8 on ELRS (1:64 makes replies slow/timeout)
 
 ## Install
 
-Copy both files to the SD card:
+Copy all three files to the SD card:
 
 ```
 SCRIPTS/TOOLS/bf_probe.lua
 SCRIPTS/TOOLS/bf_modes.lua
+SCRIPTS/TOOLS/bf_blackbox.lua
 ```
 
-Then on the radio: `SYS` → **Tools** → `bf_probe` / `bf_modes`.
+Then on the radio: `SYS` → **Tools** → `bf_probe` / `bf_modes` /
+`bf_blackbox`.
 
 ## Safety
 
@@ -90,6 +105,8 @@ The script:
   the FC (`MSP_STATUS_EX` armed flag)
 - EEPROM writes only after an explicit double ENTER confirm
 - never touches receiver/port configuration
+- `bf_blackbox.lua` erases flash only after a double ENTER confirm, only while
+  the FC reports disarmed and the blackbox device is `FLASH` (no motor activity)
 
 Note: Betaflight does not time out `motor_disarmed[]` by itself — if the radio
 link is lost while a motor is spinning it stays at the last value. Keep the
@@ -114,22 +131,24 @@ spin window short, values low, the quad fixed and the radio close.
 
 Offline harness (Lua 5.4 via `lupa`), fakes the FC and checks the MSP
 transport, chunking, probe values, motor page (spin/zero/armed block/beep/dir)
-and the map wizard (corner choices -> reorder -> 0x3002 payload). Each test
-runs the full scenario on three screen profiles — 128x64 mono, 212x64 mono and
-480x272 colour — and checks every drawn text box stays inside the screen and
-does not overlap the next line, plus the expected font/colour flag branch:
+and the map wizard (corner choices -> reorder -> 0x3002 payload); also checks
+blackbox status parsing (device/rate/flash size/used/free/full) and the
+double-ENTER erase guard (armed block, no-flash board). Each test runs the full
+scenario on three screen profiles — 128x64 mono, 212x64 mono and 480x272 colour
+— and checks every drawn text box stays inside the screen and does not overlap
+the next line, plus the expected font/colour flag branch:
 
 ```bash
 python3 - <<'PY'
 from lupa import LuaRuntime
-for t in ('tests/test_bf_probe.lua', 'tests/test_bf_modes.lua'):
+for t in ('tests/test_bf_probe.lua', 'tests/test_bf_modes.lua', 'tests/test_bf_blackbox.lua'):
     L = LuaRuntime(unpack_returned_tuples=True)
     L.execute(open(t).read())
 PY
 ```
 
-Run from the repository root (the harness loads `bf_probe.lua` / `bf_modes.lua`
-from the current directory).
+Run from the repository root (the harness loads `bf_probe.lua`,
+`bf_modes.lua`, `bf_blackbox.lua` from the current directory).
 
 ## License
 
