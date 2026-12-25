@@ -37,7 +37,11 @@ See [docs/MODES.md](docs/MODES.md) for how mode ranges and the capture work.
 
 ## Requirements
 
-- EdgeTX 2.10.x, monochrome 128x64 radio (tested on RadioMaster Boxer)
+- EdgeTX 2.10.x; tested on RadioMaster Boxer (128x64 mono). The layout block
+  reads `LCD_W`/`LCD_H` and adapts to 212x64 mono and 480x272 colour radios
+  (`lcd.sizeText` fallback, `lcd.RGB` branch, `MIDSIZE` on colour, `fit()`),
+  with offline bbox tests for all three profiles and Companion simulator checks
+  on Boxer and TX16S.
 - Internal (or external) ELRS/Crossfire link running CRSF, telemetry ON in
   Betaflight (Receiver tab → Telemetry) — **without `FEATURE_TELEMETRY` there is
   no MSP over CRSF** (the telemetry task is gated by that feature in firmware)
@@ -91,18 +95,22 @@ spin window short, values low, the quad fixed and the radio close.
 
 Offline harness (Lua 5.4 via `lupa`), fakes the FC and checks the MSP
 transport, chunking, probe values, motor page (spin/zero/armed block/beep/dir)
-and the map wizard (corner choices -> reorder -> 0x3002 payload):
+and the map wizard (corner choices -> reorder -> 0x3002 payload). Each test
+runs the full scenario on three screen profiles — 128x64 mono, 212x64 mono and
+480x272 colour — and checks every drawn text box stays inside the screen and
+does not overlap the next line, plus the expected font/colour flag branch:
 
 ```bash
 python3 - <<'PY'
 from lupa import LuaRuntime
-L = LuaRuntime(unpack_returned_tuples=True)
-L.execute(open('tests/test_bf_probe.lua').read())
+for t in ('tests/test_bf_probe.lua', 'tests/test_bf_modes.lua'):
+    L = LuaRuntime(unpack_returned_tuples=True)
+    L.execute(open(t).read())
 PY
 ```
 
-Run from the repository root (the harness loads `bf_probe.lua` from the
-current directory).
+Run from the repository root (the harness loads `bf_probe.lua` / `bf_modes.lua`
+from the current directory).
 
 ## License
 

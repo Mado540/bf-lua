@@ -1,5 +1,5 @@
 -- bf_probe.lua  v2  (BF info probe + MOTOR TEST + MOTOR MAP wizard)
--- EdgeTX 2.10.x, mono 128x64 (RadioMaster Boxer)
+-- EdgeTX 2.10.x (128x64 mono tested on RadioMaster Boxer; layout adapts to 212x64 / 480x272 colour)
 -- PAGE 1 = probe (read-only)
 -- PAGE 2 = motor test (WRITES: MSP_SET_MOTOR 214, DShot 0x3003) — PROPS OFF!
 -- PAGE 3 = motor map: mixer + layout + reorder wizard (0x3002 + EEPROM 250)
@@ -18,6 +18,43 @@ local PROTO = { "PWM", "OS125", "OS42", "MSHOT", "BRUSH",
                 "D150", "D300", "D600", "PROSH", "OFF", "CAN" }
 local POWERS = { 1050, 1075, 1100, 1125, 1150, 1200 }
 local CORNERS = { "FL", "FR", "RL", "RR" }
+
+-- ---------------- layout ----------------
+local W = LCD_W or 128
+local H = LCD_H or 64
+local COL = lcd.RGB ~= nil
+local FONT = COL and MIDSIZE or SMLSIZE
+local DRAW = FONT
+local function sizeText(s, f)
+  if lcd.sizeText then
+    local w, h = lcd.sizeText(tostring(s), f or FONT)
+    if w then return w, h or 8 end
+  end
+  return #tostring(s) * 5, 7
+end
+local _, FH = sizeText("Ag", FONT)
+local LINE = COL and (FH + 1) or 7
+local BOT = H - LINE
+local DOT = sizeText("..", FONT)
+local function fit(s, maxw)
+  s = tostring(s)
+  if maxw == nil then maxw = W - 2 end
+  if sizeText(s, FONT) <= maxw then return s end
+  local lo, hi, best = 0, #s, 0
+  while lo <= hi do
+    local mid = math.floor((lo + hi) / 2)
+    if sizeText(string.sub(s, 1, mid), FONT) + DOT <= maxw then
+      best = mid; lo = mid + 1
+    else
+      hi = mid - 1
+    end
+  end
+  if best <= 0 then return "" end
+  return string.sub(s, 1, best) .. ".."
+end
+local function dtext(x, y, s, f)
+  lcd.drawText(x, y, fit(s, W - x - 2), DRAW)
+end
 
 -- ---------------- transport state ----------------
 local txB, txPos, txCrc, txVer, txBusy, txSeq, txFT
@@ -602,15 +639,15 @@ end
 -- ---------------- draw ----------------
 local function drawProbe()
   lcd.clear()
-  lcd.drawText(0, 0, "ETX " .. trim(r.etx, 14), SMLSIZE)
-  lcd.drawText(0, 7, "API " .. r.api .. " " .. r.variant .. " " .. r.ver, SMLSIZE)
-  lcd.drawText(0, 14, "Mot " .. r.motors .. " " .. r.proto .. " bd:" .. r.bd, SMLSIZE)
-  lcd.drawText(0, 21, "Mod " .. r.modes .. "  F " .. r.feat, SMLSIZE)
+  dtext(0, 0, "ETX " .. trim(r.etx, 14))
+  dtext(0, LINE, "API " .. r.api .. " " .. r.variant .. " " .. r.ver)
+  dtext(0, 2 * LINE, "Mot " .. r.motors .. " " .. r.proto .. " bd:" .. r.bd)
+  dtext(0, 3 * LINE, "Mod " .. r.modes .. "  F " .. r.feat)
   local tel = "?"
   if r.tele == true then tel = "on" elseif r.tele == false then tel = "off" end
-  lcd.drawText(0, 28, "TELE:" .. tel .. " " .. trim(r.cli, 20), SMLSIZE)
-  lcd.drawText(0, 35, trim(probeStage, 30), SMLSIZE)
-  lcd.drawText(0, 56, "PAGE> next  ENT=probe", SMLSIZE)
+  dtext(0, 4 * LINE, "TELE:" .. tel .. " " .. trim(r.cli, 20))
+  dtext(0, 5 * LINE, trim(probeStage, 30))
+  dtext(0, BOT, "PAGE> next  ENT=probe")
 end
 
 local function motorName()
@@ -619,7 +656,7 @@ local function motorName()
 end
 
 local function row(ix, y, txt)
-  lcd.drawText(0, y, (focus == ix and ">" or " ") .. txt, SMLSIZE)
+  dtext(0, y, (focus == ix and ">" or " ") .. txt)
 end
 
 local function drawMotor()
@@ -627,14 +664,14 @@ local function drawMotor()
   local st
   if not armedKnown then st = "?"
   elseif armed then st = "ARMED!" else st = "no" end
-  lcd.drawText(0, 0, "MOTOR  armed:" .. st, SMLSIZE)
+  dtext(0, 0, "MOTOR  armed:" .. st)
 
-  row(1, 7, "Motor: " .. motorName())
-  row(2, 14, "Pwr: " .. POWERS[pIdx])
-  row(3, 21, isSpin and "STOP" or "SPIN 3s")
-  row(4, 28, "Beep" .. (mSel == 0 and " all" or ""))
-  row(5, 35, "Dir->REV")
-  row(6, 42, "Dir->NORM")
+  row(1, LINE, "Motor: " .. motorName())
+  row(2, 2 * LINE, "Pwr: " .. POWERS[pIdx])
+  row(3, 3 * LINE, isSpin and "STOP" or "SPIN 3s")
+  row(4, 4 * LINE, "Beep" .. (mSel == 0 and " all" or ""))
+  row(5, 5 * LINE, "Dir->REV")
+  row(6, 6 * LINE, "Dir->NORM")
 
   local rl = "RPM -"
   if tele and tele.rpm and tele.rpm[1] then
@@ -648,52 +685,52 @@ local function drawMotor()
            .. "% " .. tostring(tele.temp and tele.temp[i] or 0) .. "C"
     end
   end
-  lcd.drawText(0, 49, rl, SMLSIZE)
+  dtext(0, 7 * LINE, rl)
 
   local hl
   if now() < msgUntil then hl = msg else hl = "PAGE> map  EXIT back" end
-  lcd.drawText(0, 56, trim(hl, 30), SMLSIZE)
+  dtext(0, BOT, trim(hl, 30))
 end
 
 local function drawMap()
   lcd.clear()
   if wizActive then
     if wizNew then
-      lcd.drawText(0, 0, "WIZ confirm", SMLSIZE)
-      lcd.drawText(0, 7, " old " .. mapStr(mapCur), SMLSIZE)
-      lcd.drawText(0, 14, " new " .. mapStr(wizNew), SMLSIZE)
+      dtext(0, 0, "WIZ confirm")
+      dtext(0, LINE, " old " .. mapStr(mapCur))
+      dtext(0, 2 * LINE, " new " .. mapStr(wizNew))
       local cf = "ENT=save (1/2)"
       if wizConfirm >= 1 then cf = "ENT=save (2/2)" end
-      lcd.drawText(0, 21, cf, SMLSIZE)
+      dtext(0, 3 * LINE, cf)
       local hl = (now() < msgUntil) and msg or "EXIT=abort, no change"
-      lcd.drawText(0, 28, trim(hl, 30), SMLSIZE)
+      dtext(0, 4 * LINE, trim(hl, 30))
     else
-      lcd.drawText(0, 0, "WIZ " .. wizStep .. "/" .. r.mdn .. "  M" .. wizStep
-                       .. (isSpin and " spin" or ""), SMLSIZE)
-      lcd.drawText(0, 7, "FRONT  " .. layoutTop(), SMLSIZE)
-      lcd.drawText(0, 14, "BACK   " .. layoutBot(), SMLSIZE)
-      lcd.drawText(0, 21, "Where did M" .. wizStep .. " spin?", SMLSIZE)
+      dtext(0, 0, "WIZ " .. wizStep .. "/" .. r.mdn .. "  M" .. wizStep
+                       .. (isSpin and " spin" or ""))
+      dtext(0, LINE, "FRONT  " .. layoutTop())
+      dtext(0, 2 * LINE, "BACK   " .. layoutBot())
+      dtext(0, 3 * LINE, "Where did M" .. wizStep .. " spin?")
       local cs = ""
       for i = 1, 4 do
         cs = cs .. (i == wizCornerSel and ">" or " ") .. CORNERS[i] .. " "
       end
-      lcd.drawText(0, 28, cs, SMLSIZE)
-      lcd.drawText(0, 35, "map " .. mapStr(mapCur), SMLSIZE)
+      dtext(0, 4 * LINE, cs)
+      dtext(0, 5 * LINE, "map " .. mapStr(mapCur))
       local hl = (now() < msgUntil) and msg or "dial=corner ENT=set"
-      lcd.drawText(0, 42, trim(hl, 30), SMLSIZE)
+      dtext(0, 6 * LINE, trim(hl, 30))
     end
-    lcd.drawText(0, 56, "EXIT=abort", SMLSIZE)
+    dtext(0, BOT, "EXIT=abort")
     return
   end
 
-  lcd.drawText(0, 0, "MAP " .. mixerName() .. " yaw:" .. tostring(mixRev or "?"), SMLSIZE)
-  lcd.drawText(0, 7, "FRONT  " .. layoutTop(), SMLSIZE)
-  lcd.drawText(0, 14, "BACK   " .. layoutBot(), SMLSIZE)
-  lcd.drawText(0, 21, "map " .. mapStr(mapCur), SMLSIZE)
-  lcd.drawText(0, 35, ">Wizard (re-map)", SMLSIZE)
+  dtext(0, 0, "MAP " .. mixerName() .. " yaw:" .. tostring(mixRev or "?"))
+  dtext(0, LINE, "FRONT  " .. layoutTop())
+  dtext(0, 2 * LINE, "BACK   " .. layoutBot())
+  dtext(0, 3 * LINE, "map " .. mapStr(mapCur))
+  dtext(0, 5 * LINE, ">Wizard (re-map)")
   local hl = (now() < msgUntil) and msg or "PAGE> info  EXIT back"
-  lcd.drawText(0, 42, trim(hl, 30), SMLSIZE)
-  lcd.drawText(0, 56, "ENT=wizard", SMLSIZE)
+  dtext(0, 6 * LINE, trim(hl, 30))
+  dtext(0, BOT, "ENT=wizard")
 end
 
 -- ---------------- lifecycle ----------------

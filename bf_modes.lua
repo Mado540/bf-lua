@@ -1,5 +1,5 @@
 -- bf_modes.lua  v1  (Betaflight MODES editor — arm switch & flight modes)
--- EdgeTX 2.10.x, mono 128x64 (RadioMaster Boxer)
+-- EdgeTX 2.10.x (128x64 mono tested on RadioMaster Boxer; layout adapts to 212x64 / 480x272 colour)
 -- Separate tool (bf_probe.lua handles info/motor/map). Uses 20 mode-range slots.
 -- WRITES: MSP_SET_MODE_RANGE (35) + MSP_EEPROM_WRITE (250) after double confirm.
 
@@ -7,6 +7,43 @@ local A_BF, A_RAD = 0xC8, 0xEA
 local FT_REQ, FT_RSP, FT_WR = 0x7A, 0x7B, 0x7C
 local CHUNK = 7
 local TMO = 150
+
+-- ---------------- layout ----------------
+local W = LCD_W or 128
+local H = LCD_H or 64
+local COL = lcd.RGB ~= nil
+local FONT = COL and MIDSIZE or SMLSIZE
+local DRAW = FONT
+local function sizeText(s, f)
+  if lcd.sizeText then
+    local w, h = lcd.sizeText(tostring(s), f or FONT)
+    if w then return w, h or 8 end
+  end
+  return #tostring(s) * 5, 7
+end
+local _, FH = sizeText("Ag", FONT)
+local LINE = COL and (FH + 1) or 7
+local BOT = H - LINE
+local DOT = sizeText("..", FONT)
+local function fit(s, maxw)
+  s = tostring(s)
+  if maxw == nil then maxw = W - 2 end
+  if sizeText(s, FONT) <= maxw then return s end
+  local lo, hi, best = 0, #s, 0
+  while lo <= hi do
+    local mid = math.floor((lo + hi) / 2)
+    if sizeText(string.sub(s, 1, mid), FONT) + DOT <= maxw then
+      best = mid; lo = mid + 1
+    else
+      hi = mid - 1
+    end
+  end
+  if best <= 0 then return "" end
+  return string.sub(s, 1, best) .. ".."
+end
+local function dtext(x, y, s, f)
+  lcd.drawText(x, y, fit(s, W - x - 2), DRAW)
+end
 
 -- transport state
 local txB, txPos, txCrc, txBusy, txSeq, txFT
@@ -196,11 +233,11 @@ local function parseNames(str)
 end
 
 local function vToUs(v)
-  return 1500 + v * 0.5
+  return 1500 + v / 2
 end
 
 local function usToStep(us)
-  local st = math.floor((us - 900) / 25 + 0.5)
+  local st = math.floor((us - 900) / 25 + 1 / 2)
   if st < 0 then st = 0 elseif st > 48 then st = 48 end
   return st
 end
@@ -366,52 +403,52 @@ end
 local function draw()
   lcd.clear()
   if mw == 1 then
-    lcd.drawText(0, 0, "WIZ slot " .. msel .. ": mode", SMLSIZE)
+    dtext(0, 0, "WIZ slot " .. msel .. ": mode")
     for j = -2, 2 do
       local i = mwMode + j
       if i >= 1 and i <= #boxList + 1 then
-        lcd.drawText(0, 7 + (j + 2) * 7, (i == mwMode and ">" or " ") .. trim(modeNameAt(i), 14), SMLSIZE)
+        dtext(0, (j + 3) * LINE, (i == mwMode and ">" or " ") .. trim(modeNameAt(i), 14))
       end
     end
-    lcd.drawText(0, 56, "dial=mode  ENT=next", SMLSIZE)
+    dtext(0, BOT, "dial=mode  ENT=next")
     return
   end
   if mw == 2 then
-    lcd.drawText(0, 0, "WIZ " .. trim(boxList[mwMode].name, 12), SMLSIZE)
-    lcd.drawText(0, 7, "Toggle the switch", SMLSIZE)
-    lcd.drawText(0, 14, "a few times, leave", SMLSIZE)
-    lcd.drawText(0, 21, "it ON, press ENTER", SMLSIZE)
+    dtext(0, 0, "WIZ " .. trim(boxList[mwMode].name, 12))
+    dtext(0, LINE, "Toggle the switch")
+    dtext(0, 2 * LINE, "a few times, leave")
+    dtext(0, 3 * LINE, "it ON, press ENTER")
     local bi, sp = captureBest()
     if bi > 0 then
       local v = getValue("ch" .. (bi + 4))
       if type(v) ~= "number" then v = 0 end
-      lcd.drawText(0, 28, "AUX" .. bi .. " v=" .. tostring(math.floor(v)) .. " sp=" .. tostring(math.floor(sp)), SMLSIZE)
+      dtext(0, 4 * LINE, "AUX" .. bi .. " v=" .. tostring(math.floor(v)) .. " sp=" .. tostring(math.floor(sp)))
     else
-      lcd.drawText(0, 28, "move a switch...", SMLSIZE)
+      dtext(0, 4 * LINE, "move a switch...")
     end
-    lcd.drawText(0, 56, "ENT=capture EXIT=abort", SMLSIZE)
+    dtext(0, BOT, "ENT=capture EXIT=abort")
     return
   end
   if mw == 3 then
-    lcd.drawText(0, 0, "slot " .. msel .. " " .. trim(modeNameAt(mwMode), 10), SMLSIZE)
+    dtext(0, 0, "slot " .. msel .. " " .. trim(modeNameAt(mwMode), 10))
     if mwMode > #boxList then
-      lcd.drawText(0, 7, "clear slot (empty)", SMLSIZE)
+      dtext(0, LINE, "clear slot (empty)")
     else
-      lcd.drawText(0, 7, "AUX" .. mwChan .. "  steps " .. mwSt .. "-" .. mwEn, SMLSIZE)
+      dtext(0, LINE, "AUX" .. mwChan .. "  steps " .. mwSt .. "-" .. mwEn)
     end
     local old = mr and mr[msel]
     if modeUsed(old) then
-      lcd.drawText(0, 14, "old AUX" .. (old.aux + 1) .. " " .. old.st .. "-" .. old.en, SMLSIZE)
+      dtext(0, 2 * LINE, "old AUX" .. (old.aux + 1) .. " " .. old.st .. "-" .. old.en)
     else
-      lcd.drawText(0, 14, "old: (empty)", SMLSIZE)
+      dtext(0, 2 * LINE, "old: (empty)")
     end
-    lcd.drawText(0, 21, mwConfirm >= 1 and "ENT=save (2/2)" or "ENT=save (1/2)", SMLSIZE)
+    dtext(0, 3 * LINE, mwConfirm >= 1 and "ENT=save (2/2)" or "ENT=save (1/2)")
     local hl = (now() < msgUntil) and msg or "EXIT=abort"
-    lcd.drawText(0, 28, trim(hl, 30), SMLSIZE)
-    lcd.drawText(0, 56, "ENT=confirm", SMLSIZE)
+    dtext(0, 4 * LINE, trim(hl, 30))
+    dtext(0, BOT, "ENT=confirm")
     return
   end
-  lcd.drawText(0, 0, "MODES " .. modeCount() .. "/20", SMLSIZE)
+  dtext(0, 0, "MODES " .. modeCount() .. "/20")
   for j = -2, 2 do
     local i = msel + j
     if i >= 1 and i <= 20 then
@@ -423,12 +460,12 @@ local function draw()
         txt = string.format("%02d (empty)", i)
       end
       if #txt > 26 then txt = trim(txt, 26) end
-      lcd.drawText(0, 7 + (j + 2) * 7, (i == msel and ">" or " ") .. txt, SMLSIZE)
+      dtext(0, (j + 3) * LINE, (i == msel and ">" or " ") .. txt)
     end
   end
-  lcd.drawText(0, 42, trim(disStr(armDis), 30), SMLSIZE)
+  dtext(0, 6 * LINE, trim(disStr(armDis), 30))
   local hl = (now() < msgUntil) and msg or "dial=slot ENT=edit"
-  lcd.drawText(0, 56, trim(hl, 28), SMLSIZE)
+  dtext(0, BOT, trim(hl, 28))
 end
 
 function init()
