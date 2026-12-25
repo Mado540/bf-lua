@@ -72,8 +72,17 @@ Then on the radio: `SYS` → **Tools** → `bf_probe` / `bf_modes`.
 
 ## Safety
 
-**PROPS OFF.** Bench only. Battery connected (motors need pack power; USB alone
-does not power ESCs). The script:
+**PROPS OFF — every time, before powering the quad.** Bench only. Battery
+connected (motors need pack power; USB alone does not power ESCs).
+
+**Larger quads:** every value above 1000 in the motor page — default 1100,
+wizard 1080, and 1050–1200 — can already start the motors and spin the
+propellers. On a 5-inch / long-range / larger quad that can cut fingers or
+launch the craft; "it was fine on a tiny whoop with props on" does **not**
+apply. Remove all propellers before using **page 2 (MOTOR)** or **page 3
+(MAP wizard)**, and secure the quad. `bf_modes.lua` does not spin motors.
+
+The script:
 
 - zeroes the motors at start, on spin timeout (3 s), on STOP, when leaving
   page 2/3, on EXIT, and when it sees `armed`
