@@ -21,41 +21,26 @@ local CORNERS = { "FL", "FR", "RL", "RR" }
 
 -- ---------------- layout ----------------
 local W = LCD_W or 128
-local H = LCD_H or 64
 local COL = lcd.RGB ~= nil
 local FONT = COL and MIDSIZE or SMLSIZE
-local DRAW = FONT
-local function sizeText(s, f)
-  if lcd.sizeText then
-    local w, h = lcd.sizeText(tostring(s), f or FONT)
-    if w then return w, h or 8 end
+local function sizeText(s)
+  if lcd.sizeText then return lcd.sizeText(s, FONT) end
+  return #s * 5
+end
+local LINE = COL and 30 or 7
+local BOT = (LCD_H or 64) - LINE
+local DOT = COL and 24 or 10
+local function fit(s)
+  if sizeText(s) > W - 2 then
+    local n = #s
+    while sizeText(string.sub(s, 1, n)) + DOT > W - 2 do n = n - 1 end
+    s = string.sub(s, 1, n) .. ".."
   end
-  return #tostring(s) * 5, 7
+  return s
 end
-local _, FH = sizeText("Ag", FONT)
-local LINE = COL and (FH + 1) or 7
-local BOT = H - LINE
-local DOT = sizeText("..", FONT)
-local function fit(s, maxw)
-  s = tostring(s)
-  if maxw == nil then maxw = W - 2 end
-  if sizeText(s, FONT) <= maxw then return s end
-  local lo, hi, best = 0, #s, 0
-  while lo <= hi do
-    local mid = math.floor((lo + hi) / 2)
-    if sizeText(string.sub(s, 1, mid), FONT) + DOT <= maxw then
-      best = mid; lo = mid + 1
-    else
-      hi = mid - 1
-    end
-  end
-  if best <= 0 then return "" end
-  return string.sub(s, 1, best) .. ".."
+local function dtext(y, s)
+  lcd.drawText(0, y, fit(s), FONT)
 end
-local function dtext(x, y, s, f)
-  lcd.drawText(x, y, fit(s, W - x - 2), DRAW)
-end
-
 -- ---------------- transport state ----------------
 local txB, txPos, txCrc, txVer, txBusy, txSeq, txFT
 txPos, txCrc, txVer, txBusy, txSeq = 1, 0, 1, false, 0
@@ -639,15 +624,15 @@ end
 -- ---------------- draw ----------------
 local function drawProbe()
   lcd.clear()
-  dtext(0, 0, "ETX " .. trim(r.etx, 14))
-  dtext(0, LINE, "API " .. r.api .. " " .. r.variant .. " " .. r.ver)
-  dtext(0, 2 * LINE, "Mot " .. r.motors .. " " .. r.proto .. " bd:" .. r.bd)
-  dtext(0, 3 * LINE, "Mod " .. r.modes .. "  F " .. r.feat)
+  dtext(0, "ETX " .. trim(r.etx, 14))
+  dtext(LINE, "API " .. r.api .. " " .. r.variant .. " " .. r.ver)
+  dtext(2 * LINE, "Mot " .. r.motors .. " " .. r.proto .. " bd:" .. r.bd)
+  dtext(3 * LINE, "Mod " .. r.modes .. "  F " .. r.feat)
   local tel = "?"
   if r.tele == true then tel = "on" elseif r.tele == false then tel = "off" end
-  dtext(0, 4 * LINE, "TELE:" .. tel .. " " .. trim(r.cli, 20))
-  dtext(0, 5 * LINE, trim(probeStage, 30))
-  dtext(0, BOT, "PAGE> next  ENT=probe")
+  dtext(4 * LINE, "TELE:" .. tel .. " " .. trim(r.cli, 20))
+  dtext(5 * LINE, trim(probeStage, 30))
+  dtext(BOT, "PAGE> next  ENT=probe")
 end
 
 local function motorName()
@@ -656,7 +641,7 @@ local function motorName()
 end
 
 local function row(ix, y, txt)
-  dtext(0, y, (focus == ix and ">" or " ") .. txt)
+  dtext(y, (focus == ix and ">" or " ") .. txt)
 end
 
 local function drawMotor()
@@ -664,7 +649,7 @@ local function drawMotor()
   local st
   if not armedKnown then st = "?"
   elseif armed then st = "ARMED!" else st = "no" end
-  dtext(0, 0, "MOTOR  armed:" .. st)
+  dtext(0, "MOTOR  armed:" .. st)
 
   row(1, LINE, "Motor: " .. motorName())
   row(2, 2 * LINE, "Pwr: " .. POWERS[pIdx])
@@ -685,52 +670,52 @@ local function drawMotor()
            .. "% " .. tostring(tele.temp and tele.temp[i] or 0) .. "C"
     end
   end
-  dtext(0, 7 * LINE, rl)
+  dtext(7 * LINE, rl)
 
   local hl
   if now() < msgUntil then hl = msg else hl = "PAGE> map  EXIT back" end
-  dtext(0, BOT, trim(hl, 30))
+  dtext(BOT, trim(hl, 30))
 end
 
 local function drawMap()
   lcd.clear()
   if wizActive then
     if wizNew then
-      dtext(0, 0, "WIZ confirm")
-      dtext(0, LINE, " old " .. mapStr(mapCur))
-      dtext(0, 2 * LINE, " new " .. mapStr(wizNew))
+      dtext(0, "WIZ confirm")
+      dtext(LINE, " old " .. mapStr(mapCur))
+      dtext(2 * LINE, " new " .. mapStr(wizNew))
       local cf = "ENT=save (1/2)"
       if wizConfirm >= 1 then cf = "ENT=save (2/2)" end
-      dtext(0, 3 * LINE, cf)
+      dtext(3 * LINE, cf)
       local hl = (now() < msgUntil) and msg or "EXIT=abort, no change"
-      dtext(0, 4 * LINE, trim(hl, 30))
+      dtext(4 * LINE, trim(hl, 30))
     else
-      dtext(0, 0, "WIZ " .. wizStep .. "/" .. r.mdn .. "  M" .. wizStep
+      dtext(0, "WIZ " .. wizStep .. "/" .. r.mdn .. "  M" .. wizStep
                        .. (isSpin and " spin" or ""))
-      dtext(0, LINE, "FRONT  " .. layoutTop())
-      dtext(0, 2 * LINE, "BACK   " .. layoutBot())
-      dtext(0, 3 * LINE, "Where did M" .. wizStep .. " spin?")
+      dtext(LINE, "FRONT  " .. layoutTop())
+      dtext(2 * LINE, "BACK   " .. layoutBot())
+      dtext(3 * LINE, "Where did M" .. wizStep .. " spin?")
       local cs = ""
       for i = 1, 4 do
         cs = cs .. (i == wizCornerSel and ">" or " ") .. CORNERS[i] .. " "
       end
-      dtext(0, 4 * LINE, cs)
-      dtext(0, 5 * LINE, "map " .. mapStr(mapCur))
+      dtext(4 * LINE, cs)
+      dtext(5 * LINE, "map " .. mapStr(mapCur))
       local hl = (now() < msgUntil) and msg or "dial=corner ENT=set"
-      dtext(0, 6 * LINE, trim(hl, 30))
+      dtext(6 * LINE, trim(hl, 30))
     end
-    dtext(0, BOT, "EXIT=abort")
+    dtext(BOT, "EXIT=abort")
     return
   end
 
-  dtext(0, 0, "MAP " .. mixerName() .. " yaw:" .. tostring(mixRev or "?"))
-  dtext(0, LINE, "FRONT  " .. layoutTop())
-  dtext(0, 2 * LINE, "BACK   " .. layoutBot())
-  dtext(0, 3 * LINE, "map " .. mapStr(mapCur))
-  dtext(0, 5 * LINE, ">Wizard (re-map)")
+  dtext(0, "MAP " .. mixerName() .. " yaw:" .. tostring(mixRev or "?"))
+  dtext(LINE, "FRONT  " .. layoutTop())
+  dtext(2 * LINE, "BACK   " .. layoutBot())
+  dtext(3 * LINE, "map " .. mapStr(mapCur))
+  dtext(5 * LINE, ">Wizard (re-map)")
   local hl = (now() < msgUntil) and msg or "PAGE> info  EXIT back"
-  dtext(0, 6 * LINE, trim(hl, 30))
-  dtext(0, BOT, "ENT=wizard")
+  dtext(6 * LINE, trim(hl, 30))
+  dtext(BOT, "ENT=wizard")
 end
 
 -- ---------------- lifecycle ----------------

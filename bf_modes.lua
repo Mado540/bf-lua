@@ -10,41 +10,26 @@ local TMO = 150
 
 -- ---------------- layout ----------------
 local W = LCD_W or 128
-local H = LCD_H or 64
 local COL = lcd.RGB ~= nil
 local FONT = COL and MIDSIZE or SMLSIZE
-local DRAW = FONT
-local function sizeText(s, f)
-  if lcd.sizeText then
-    local w, h = lcd.sizeText(tostring(s), f or FONT)
-    if w then return w, h or 8 end
+local function sizeText(s)
+  if lcd.sizeText then return lcd.sizeText(s, FONT) end
+  return #s * 5
+end
+local LINE = COL and 30 or 7
+local BOT = (LCD_H or 64) - LINE
+local DOT = COL and 24 or 10
+local function fit(s)
+  if sizeText(s) > W - 2 then
+    local n = #s
+    while sizeText(string.sub(s, 1, n)) + DOT > W - 2 do n = n - 1 end
+    s = string.sub(s, 1, n) .. ".."
   end
-  return #tostring(s) * 5, 7
+  return s
 end
-local _, FH = sizeText("Ag", FONT)
-local LINE = COL and (FH + 1) or 7
-local BOT = H - LINE
-local DOT = sizeText("..", FONT)
-local function fit(s, maxw)
-  s = tostring(s)
-  if maxw == nil then maxw = W - 2 end
-  if sizeText(s, FONT) <= maxw then return s end
-  local lo, hi, best = 0, #s, 0
-  while lo <= hi do
-    local mid = math.floor((lo + hi) / 2)
-    if sizeText(string.sub(s, 1, mid), FONT) + DOT <= maxw then
-      best = mid; lo = mid + 1
-    else
-      hi = mid - 1
-    end
-  end
-  if best <= 0 then return "" end
-  return string.sub(s, 1, best) .. ".."
+local function dtext(y, s)
+  lcd.drawText(0, y, fit(s), FONT)
 end
-local function dtext(x, y, s, f)
-  lcd.drawText(x, y, fit(s, W - x - 2), DRAW)
-end
-
 -- transport state
 local txB, txPos, txCrc, txBusy, txSeq, txFT
 txPos, txCrc, txBusy, txSeq = 1, 0, false, 0
@@ -403,52 +388,52 @@ end
 local function draw()
   lcd.clear()
   if mw == 1 then
-    dtext(0, 0, "WIZ slot " .. msel .. ": mode")
+    dtext(0, "WIZ slot " .. msel .. ": mode")
     for j = -2, 2 do
       local i = mwMode + j
       if i >= 1 and i <= #boxList + 1 then
-        dtext(0, (j + 3) * LINE, (i == mwMode and ">" or " ") .. trim(modeNameAt(i), 14))
+        dtext((j + 3) * LINE, (i == mwMode and ">" or " ") .. trim(modeNameAt(i), 14))
       end
     end
-    dtext(0, BOT, "dial=mode  ENT=next")
+    dtext(BOT, "dial=mode  ENT=next")
     return
   end
   if mw == 2 then
-    dtext(0, 0, "WIZ " .. trim(boxList[mwMode].name, 12))
-    dtext(0, LINE, "Toggle the switch")
-    dtext(0, 2 * LINE, "a few times, leave")
-    dtext(0, 3 * LINE, "it ON, press ENTER")
+    dtext(0, "WIZ " .. trim(boxList[mwMode].name, 12))
+    dtext(LINE, "Toggle the switch")
+    dtext(2 * LINE, "a few times, leave")
+    dtext(3 * LINE, "it ON, press ENTER")
     local bi, sp = captureBest()
     if bi > 0 then
       local v = getValue("ch" .. (bi + 4))
       if type(v) ~= "number" then v = 0 end
-      dtext(0, 4 * LINE, "AUX" .. bi .. " v=" .. tostring(math.floor(v)) .. " sp=" .. tostring(math.floor(sp)))
+      dtext(4 * LINE, "AUX" .. bi .. " v=" .. tostring(math.floor(v)) .. " sp=" .. tostring(math.floor(sp)))
     else
-      dtext(0, 4 * LINE, "move a switch...")
+      dtext(4 * LINE, "move a switch...")
     end
-    dtext(0, BOT, "ENT=capture EXIT=abort")
+    dtext(BOT, "ENT=capture EXIT=abort")
     return
   end
   if mw == 3 then
-    dtext(0, 0, "slot " .. msel .. " " .. trim(modeNameAt(mwMode), 10))
+    dtext(0, "slot " .. msel .. " " .. trim(modeNameAt(mwMode), 10))
     if mwMode > #boxList then
-      dtext(0, LINE, "clear slot (empty)")
+      dtext(LINE, "clear slot (empty)")
     else
-      dtext(0, LINE, "AUX" .. mwChan .. "  steps " .. mwSt .. "-" .. mwEn)
+      dtext(LINE, "AUX" .. mwChan .. "  steps " .. mwSt .. "-" .. mwEn)
     end
     local old = mr and mr[msel]
     if modeUsed(old) then
-      dtext(0, 2 * LINE, "old AUX" .. (old.aux + 1) .. " " .. old.st .. "-" .. old.en)
+      dtext(2 * LINE, "old AUX" .. (old.aux + 1) .. " " .. old.st .. "-" .. old.en)
     else
-      dtext(0, 2 * LINE, "old: (empty)")
+      dtext(2 * LINE, "old: (empty)")
     end
-    dtext(0, 3 * LINE, mwConfirm >= 1 and "ENT=save (2/2)" or "ENT=save (1/2)")
+    dtext(3 * LINE, mwConfirm >= 1 and "ENT=save (2/2)" or "ENT=save (1/2)")
     local hl = (now() < msgUntil) and msg or "EXIT=abort"
-    dtext(0, 4 * LINE, trim(hl, 30))
-    dtext(0, BOT, "ENT=confirm")
+    dtext(4 * LINE, trim(hl, 30))
+    dtext(BOT, "ENT=confirm")
     return
   end
-  dtext(0, 0, "MODES " .. modeCount() .. "/20")
+  dtext(0, "MODES " .. modeCount() .. "/20")
   for j = -2, 2 do
     local i = msel + j
     if i >= 1 and i <= 20 then
@@ -460,12 +445,12 @@ local function draw()
         txt = string.format("%02d (empty)", i)
       end
       if #txt > 26 then txt = trim(txt, 26) end
-      dtext(0, (j + 3) * LINE, (i == msel and ">" or " ") .. txt)
+      dtext((j + 3) * LINE, (i == msel and ">" or " ") .. txt)
     end
   end
-  dtext(0, 6 * LINE, trim(disStr(armDis), 30))
+  dtext(6 * LINE, trim(disStr(armDis), 30))
   local hl = (now() < msgUntil) and msg or "dial=slot ENT=edit"
-  dtext(0, BOT, trim(hl, 28))
+  dtext(BOT, trim(hl, 28))
 end
 
 function init()
