@@ -1,5 +1,9 @@
 # Mode switches (ARM, flight modes) — how it works
 
+> **Requires telemetry ON in Betaflight** (`feature TELEMETRY`, Receiver tab →
+> Telemetry ON). With telemetry off, `bf_modes.lua` (and `bf_probe.lua`) cannot
+> talk MSP over CRSF and do not work.
+
 ## What a "mode range" is in Betaflight
 
 Every mode — `ARMED`, `ANGLE`, `HORIZON`, `BEEPER`, `PREARM`,

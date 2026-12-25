@@ -3,6 +3,13 @@
 EdgeTX Lua tools for Betaflight that talk over **MSP over CRSF telemetry**
 (ELRS / Crossfire), so you can do field work from the radio without a computer.
 
+> **IMPORTANT — telemetry must be ON in Betaflight.**
+> Both `bf_probe.lua` and `bf_modes.lua` need `FEATURE_TELEMETRY` enabled in
+> Betaflight (Configurator: **Receiver** tab → **Telemetry** ON; CLI:
+> `feature TELEMETRY`). If telemetry is switched OFF, **neither script works**:
+> Betaflight does not handle MSP-over-CRSF requests and the scripts cannot
+> read data, test motors or edit modes.
+
 Two tools (both go to `SCRIPTS/TOOLS/`):
 
 ### `bf_probe.lua` — 3 pages (PAGE> cycles 1 → 2 → 3 → 1)
@@ -42,9 +49,12 @@ See [docs/MODES.md](docs/MODES.md) for how mode ranges and the capture work.
   (`lcd.sizeText` fallback, `lcd.RGB` branch, `MIDSIZE` on colour, `fit()`),
   with offline bbox tests for all three profiles and Companion simulator checks
   on Boxer and TX16S.
-- Internal (or external) ELRS/Crossfire link running CRSF, telemetry ON in
-  Betaflight (Receiver tab → Telemetry) — **without `FEATURE_TELEMETRY` there is
-  no MSP over CRSF** (the telemetry task is gated by that feature in firmware)
+- Internal (or external) ELRS/Crossfire link running CRSF
+- **Telemetry ON in Betaflight** (Configurator: Receiver tab → Telemetry;
+  CLI: `feature TELEMETRY`) for **both** scripts — without `FEATURE_TELEMETRY`
+  there is no MSP over CRSF (the telemetry task is gated by that feature in
+  firmware), so `bf_probe.lua` and `bf_modes.lua` do not work when telemetry
+  is off
 - Tested against Betaflight **2026.6.1** (MSP API 1.48), DShot + bidirectional
   DShot, 4 motors, QUADX
 - Recommend `Telem Ratio` 1:4 or 1:8 on ELRS (1:64 makes replies slow/timeout)
