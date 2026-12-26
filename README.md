@@ -46,9 +46,14 @@ See [docs/MODES.md](docs/MODES.md) for how mode ranges and the capture work.
 - **Page 2 — ERASE FLASH** (`PAGE>`/`PAGE<` switches pages): erases all logs
   on the onboard flash with a double-ENTER confirm, only when the FC is
   disarmed and the blackbox device is `FLASH`. `EXIT` goes back.
-- `.bbl` logs are downloaded over USB in Betaflight Configurator (Blackbox
-  tab → Mass Storage mode), not over CRSF. See
-  [docs/BLACKBOX.md](docs/BLACKBOX.md).
+- **Page 3 — USB MSC MODE**: tells you to connect the FC USB-C to a phone
+  (USB OTG host), then on double ENTER sends `MSP_REBOOT` mode 2 so the FC
+  reboots into USB mass-storage mode. The phone then mounts the flash as a
+  drive — copy the `.bbl` files with any file manager (no Betaflight app
+  needed), then power-cycle the FC to leave MSC mode. Also works for normal
+  USB-to-Configurator use.
+- `.bbl` logs are downloaded over USB (phone OTG or PC), not over CRSF (too
+  slow). See [docs/BLACKBOX.md](docs/BLACKBOX.md).
 
 > Why separate files: on 128×64 radios (Boxer) the Lua heap is small — a single
 > script with probe + motor + map + modes together failed to load with
@@ -132,8 +137,9 @@ spin window short, values low, the quad fixed and the radio close.
 Offline harness (Lua 5.4 via `lupa`), fakes the FC and checks the MSP
 transport, chunking, probe values, motor page (spin/zero/armed block/beep/dir)
 and the map wizard (corner choices -> reorder -> 0x3002 payload); also checks
-blackbox status parsing (device/rate/flash size/used/free/full) and the
-double-ENTER erase guard (armed block, no-flash board). Each test runs the full
+blackbox status parsing (device/rate/flash size/used/free/full), the
+double-ENTER erase guard (armed block, no-flash board) and the USB MSC reboot
+page (`MSP_REBOOT` mode 2). Each test runs the full
 scenario on three screen profiles — 128x64 mono, 212x64 mono and 480x272 colour
 — and checks every drawn text box stays inside the screen and does not overlap
 the next line, plus the expected font/colour flag branch:

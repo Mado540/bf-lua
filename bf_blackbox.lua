@@ -2,7 +2,7 @@
 -- EdgeTX 2.10.x (128x64 mono tested on RadioMaster Boxer; layout adapts to 212x64 / 480x272 colour)
 -- PAGE 1 = status (flash size/used/free, device, rate, armed)
 -- PAGE 2 = erase flash (double ENTER, only when disarmed and device=FLASH)
--- Downloading .bbl logs is done over USB in Betaflight Configurator (not over CRSF).
+-- PAGE 3 = reboot FC into USB MSC mode (connect FC USB-C to phone OTG, copy .bbl)
 
 local A_BF, A_RAD = 0xC8, 0xEA
 local FT_REQ, FT_RSP, FT_WR = 0x7A, 0x7B, 0x7C
@@ -177,6 +177,8 @@ local bbSup, bbDev, bbDenom, bbSample
 local flFlags, flTotal, flUsed
 local erasing = false
 local confirmUntil = 0
+local mscConfirm = 0
+local mscSent = false
 
 local DEV = { "NONE", "FLASH", "SD", "SERIAL", "VIRTUAL" }
 local RATE = { "1/1", "1/2", "1/4", "1/8", "1/16" }
@@ -259,6 +261,26 @@ local function startErase()
   end
 end
 
+local function mscKey()
+  if mscSent then msgNow("reboot in progress") return end
+  if busy() then msgNow("busy") return end
+  if not armedKnown then msgNow("wait: status") return end
+  if armed then msgNow("BLOCKED: ARMED!") return end
+  if not flashSup() then msgNow("no flash") return end
+  if mscConfirm > 0 and now() <= mscConfirm then
+    mscConfirm = 0
+    if send1w(68, { 2 }, function() end) then
+      mscSent = true
+      msgNow("rebooting to MSC...")
+    else
+      msgNow("busy, try again")
+    end
+  else
+    mscConfirm = now() + CONFIRM_TICKS
+    msgNow("press ENTER again")
+  end
+end
+
 local function eraseKey()
   if busy() then msgNow("busy") return end
   if not armedKnown then msgNow("wait: status") return end
@@ -306,7 +328,7 @@ local function drawMain()
   end
   dtext(5 * LINE, "State: " .. stateStr())
   local hl
-  if phase == 99 then hl = "NO CRSF/ELRS MODULE!"
+  if phase == 99 and not mscSent then hl = "NO CRSF/ELRS MODULE!"
   elseif now() < msgUntil then hl = msg
   else hl = "ENT=refresh  PAGE> erase" end
   dtext(BOT, trim(hl, 30))
@@ -329,7 +351,25 @@ local function drawErase()
   end
   dtext(4 * LINE, "This cannot be undone")
   local hl
-  if phase == 99 then hl = "NO CRSF/ELRS MODULE!"
+  if phase == 99 and not mscSent then hl = "NO CRSF/ELRS MODULE!"
+  elseif now() < msgUntil then hl = msg
+  else hl = "EXIT=back  PAGE> MSC" end
+  dtext(BOT, trim(hl, 30))
+end
+
+local function drawMsc()
+  dtext(0, "USB MSC MODE")
+  dtext(LINE, "1. Connect USB-C to")
+  dtext(2 * LINE, "   phone (OTG host)")
+  if mscSent then
+    dtext(3 * LINE, "Rebooting to MSC...")
+  else
+    dtext(3 * LINE, "ENT twice to reboot")
+  end
+  dtext(4 * LINE, "Copy .bbl files to phone")
+  local hl
+  if mscSent then hl = "Then power-cycle FC"
+  elseif phase == 99 then hl = "NO CRSF/ELRS MODULE!"
   elseif now() < msgUntil then hl = msg
   else hl = "EXIT=back  PAGE> status" end
   dtext(BOT, trim(hl, 30))
@@ -337,7 +377,9 @@ end
 
 local function draw()
   lcd.clear()
-  if page == 2 then drawErase() else drawMain() end
+  if page == 2 then drawErase()
+  elseif page == 3 then drawMsc()
+  else drawMain() end
 end
 
 -- ---------------- lifecycle ----------------
@@ -350,6 +392,8 @@ function init()
   flFlags, flTotal, flUsed = nil, nil, nil
   erasing = false
   confirmUntil = 0
+  mscConfirm = 0
+  mscSent = false
   msg, msgUntil = "", 0
   if crossfireTelemetryPush() == nil then
     msgNow("NO CRSF/ELRS MODULE!")
@@ -359,24 +403,32 @@ end
 
 function run(event, touchState)
   if event == EVT_VIRTUAL_EXIT then
-    if page == 2 then
+    if page ~= 1 then
       page = 1
       confirmUntil = 0
+      mscConfirm = 0
       return 0
     end
     return 1
   end
 
-  if event == EVT_VIRTUAL_NEXT_PAGE or event == EVT_VIRTUAL_PREV_PAGE then
-    page = 3 - page
+  if event == EVT_VIRTUAL_NEXT_PAGE then
+    page = (page % 3) + 1
     confirmUntil = 0
+    mscConfirm = 0
+  elseif event == EVT_VIRTUAL_PREV_PAGE then
+    page = ((page - 2) % 3) + 1
+    confirmUntil = 0
+    mscConfirm = 0
   elseif event == EVT_VIRTUAL_ENTER then
     if page == 1 then
       phase = 0
       tRefresh = now()
       msgNow("refresh")
-    else
+    elseif page == 2 then
       eraseKey()
+    else
+      mscKey()
     end
   end
 
@@ -394,7 +446,7 @@ function run(event, touchState)
     end
   end
 
-  if not busy() and phase ~= 99 then
+  if not busy() and phase ~= 99 and not mscSent then
     if phase == 1 then
       if send1(150, {}, parseStatus) then phase = 2 end
     elseif phase == 2 then

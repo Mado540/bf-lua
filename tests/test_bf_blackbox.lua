@@ -81,6 +81,7 @@ local function runProfile(P)
     total = 16 * 1024 * 1024,
     used = 4 * 1024 * 1024,
     eraseCount = 0,
+    rebootMode = nil,
   }
   local toRadio = {}
   local rxCur, rxTotal, rxSawStart = {}, nil, false
@@ -143,6 +144,9 @@ local function runProfile(P)
       FC.eraseCount = FC.eraseCount + 1
       FC.used = 0
       pushReply(cmd, {})
+    elseif cmd == 68 then
+      FC.rebootMode = p[1] or 0
+      pushReply(cmd, { FC.rebootMode })
     else
       pushReply(cmd, {})
     end
@@ -257,6 +261,30 @@ local function runProfile(P)
   ticks(120)
   check(has("Flash: none"), "no flash board reported")
   check(has("State: NO FLASH"), "no flash state")
+
+  -- USB MSC reboot page (phone OTG copy)
+  FC.flFlags = 3
+  FC.total = 16 * 1024 * 1024
+  FC.used = 0
+  ev(EVT_VIRTUAL_ENTER)
+  ticks(120)
+  ev(EVT_VIRTUAL_NEXT_PAGE)
+  ev(EVT_VIRTUAL_NEXT_PAGE)
+  ticks(10)
+  check(has("USB MSC MODE"), "MSC page shown")
+  check(has("phone (OTG host)"), "MSC page mentions phone OTG")
+  ev(EVT_VIRTUAL_ENTER)
+  ticks(8)
+  check(FC.rebootMode == nil, "first ENTER only arms MSC confirm")
+  check(has("press ENTER again"), "MSC first ENTER asks to confirm")
+  ev(EVT_VIRTUAL_ENTER)
+  ticks(30)
+  check(FC.rebootMode == 2, "second ENTER sends MSP_REBOOT MSC (2)")
+  check(has("Rebooting to MSC..."), "MSC reboot status shown")
+  check(has("Then power-cycle FC"), "MSC power-cycle hint shown")
+  ev(EVT_VIRTUAL_EXIT)
+  ticks(10)
+  check(has("BLACKBOX"), "EXIT on MSC page returns to status")
 
   -- exit on page 1 quits
   check(S.run(EVT_VIRTUAL_EXIT) == 1, "EXIT on page 1 quits")

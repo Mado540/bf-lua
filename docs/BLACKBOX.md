@@ -49,13 +49,30 @@ States: `reading...`, `NO FLASH`, `NOT READY`, `erasing...`,
   used back at 0 / `READY`.
 - Erasing deletes **all** logs on the flash and cannot be undone.
 
-## Downloading logs
+## Page 3 — USB MSC mode (copy logs to a phone)
 
-The script does **not** download `.bbl` logs — that is much better done over
-USB in Betaflight Configurator: Blackbox tab → **Activate Mass Storage Device
-Mode** (or Save flash to file) → copy the `.bbl` file → erase flash. After
-erasing, set `blackbox_device = SPIFLASH` and a sample rate (e.g. `1/4` or
-`1/8`) and `save` in CLI before the next flight.
+No Betaflight Configurator app is needed on the phone — only a file manager
+with USB OTG storage support:
+
+1. Connect the FC USB-C port to the phone through a USB OTG adapter/cable
+   (the phone is the USB host).
+2. On the radio: `PAGE>` twice to **USB MSC MODE**, then **ENTER twice**
+   (`press ENTER again`). The script sends `MSP_REBOOT` (68) with payload
+   `2` (MSC) as a write frame; the FC reboots into USB mass-storage mode.
+3. The phone mounts the FC flash as a drive: copy the `.bbl` file(s) to the
+   phone. (No app, no firmware/Configurator version matching involved.)
+4. Power-cycle the FC to return to normal flight mode.
+5. Erase the flash from `bf_blackbox` page 2 (or from the computer) before
+   the next flight so blackbox has room again.
+
+The script refuses MSC reboot while armed or when no dataflash is present.
+If you have a computer, Betaflight Configurator's Blackbox tab can do the
+same (`Activate Mass Storage Device Mode`); the script's page 3 exists so the
+radio + phone is enough in the field.
+
+After erasing, set `blackbox_device = SPIFLASH` and a sample rate (e.g.
+`1/4` or `1/8`) and `save` in CLI before the next flight (only if you changed
+them).
 
 ## Tests
 
