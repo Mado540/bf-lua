@@ -235,7 +235,7 @@ local function runProfile(P)
     return f.cmd, f.data
   end
 
-  local f = assert(loadfile("bf_idle.lua"))
+  local f = assert(loadfile("wtshtf/bf_idle.lua"))
   local S = f()
 
   local fails = 0
@@ -313,7 +313,7 @@ local function runProfile(P)
   check(FC.eeprom == 1, "save writes EEPROM")
   check(FC.rebootMode == 0, "save reboots FC")
   check(has("Saved 580"), "saved message shown")
-  check(files["/SCRIPTS/TOOLS/bf_idle_backup.txt"] == "550", "backup file has old value")
+  check(files["/SCRIPTS/TOOLS/WTSHTF/bf_idle_backup.txt"] == "550", "backup file has old value")
 
   -- new tool session sees backup and offers restore
   FC.rebootMode = nil
@@ -333,6 +333,15 @@ local function runProfile(P)
   check(FC.motorIdle == 550, "restore writes motor_idle 550")
   check(FC.eeprom == 2, "restore writes EEPROM")
   check(FC.rebootMode == 0, "restore reboots FC")
+
+  -- old backup path (pre-WTSHTF layout) still read as fallback
+  files["/SCRIPTS/TOOLS/WTSHTF/bf_idle_backup.txt"] = nil
+  files["/SCRIPTS/TOOLS/bf_idle_backup.txt"] = "600"
+  FC.motorIdle = 580
+  FC.rebootMode = nil
+  S.init()
+  ticks(200)
+  check(has("Backup: 600 (6.0%)"), "old top-level backup path read as fallback")
 
   check(#geo == 0, "no text out of bounds or overlapping")
   for i = 1, math.min(4, #geo) do print("  GEO: " .. geo[i]) end

@@ -16,8 +16,9 @@ fix the mechanical/electrical cause when possible.
 
 ### Page 1 — status
 Shows armed state, current `motor_idle` (`Current: 550 (5.5%)`), backup value
-read from `/SCRIPTS/TOOLS/bf_idle_backup.txt`, last scan result, and whether
-DShot telemetry is enabled.
+read from `/SCRIPTS/TOOLS/WTSHTF/bf_idle_backup.txt` (an older
+`/SCRIPTS/TOOLS/bf_idle_backup.txt` is still read as fallback), last scan
+result, and whether DShot telemetry is enabled.
 
 ### Page 2 — SCAN (PROPS OFF!)
 `ENTER` twice to start (first press only arms confirmation):
@@ -42,7 +43,7 @@ shows `Telem OFF - stop by hand`; watch the motors and press ENTER to stop.
 - After a scan result: shows current -> new and delta; **double ENTER** writes
   `motor_idle` via `MSP_SET_ADVANCED_CONFIG` (91, preserving all other advanced
   config bytes), then `MSP_EEPROM_WRITE` (250), saves the old value to
-  `/SCRIPTS/TOOLS/bf_idle_backup.txt`, and sends `MSP_REBOOT` (68, mode 0).
+  `/SCRIPTS/TOOLS/WTSHTF/bf_idle_backup.txt`, and sends `MSP_REBOOT` (68, mode 0).
   The new idle takes effect after the reboot.
 - With no scan result and a backup file: offers **RESTORE** from the backup
   (same double-ENTER + EEPROM + reboot; backup file is kept).
@@ -57,4 +58,8 @@ endian) are changed when writing.
 `tests/test_bf_idle.lua` runs the scenario on 128x64 mono, 212x64 mono and
 480x272 colour profiles: armed block, double-ENTER scan start, auto-stop at
 the simulated weak-motor threshold, zeroing after stop, save + EEPROM +
-reboot + backup file, restore from backup, and text bounding boxes.
+reboot + backup file, restore from backup, old top-level backup fallback,
+and text bounding boxes.
+
+The script lives in `SCRIPTS/TOOLS/WTSHTF/` and is opened from the **WTSHTF**
+Tools entry (`wtshtf.lua`); `EXIT` on page 1 returns to the WTSHTF menu.

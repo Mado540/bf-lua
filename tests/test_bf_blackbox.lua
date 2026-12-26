@@ -187,7 +187,7 @@ local function runProfile(P)
     return f.cmd, f.data
   end
 
-  local f = assert(loadfile("bf_blackbox.lua"))
+  local f = assert(loadfile("wtshtf/bf_blackbox.lua"))
   local S = f()
 
   local fails = 0

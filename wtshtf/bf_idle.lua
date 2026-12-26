@@ -14,7 +14,8 @@ local STEP_IDLE = 10
 local MIN_RPM = 300
 local MAX_IDLE = 1200
 local IDLE_DEF = 550
-local BKFILE = "/SCRIPTS/TOOLS/bf_idle_backup.txt"
+local BKFILE = "/SCRIPTS/TOOLS/WTSHTF/bf_idle_backup.txt"
+local BKFILE_OLD = "/SCRIPTS/TOOLS/bf_idle_backup.txt"
 
 -- ---------------- layout ----------------
 local W = LCD_W or 128
@@ -225,9 +226,9 @@ local function idleStr(v)
   return tostring(v) .. " (" .. pct(v) .. ")"
 end
 
-local function readBackup()
+local function readBackupFile(path)
   if not io or not io.open then return nil end
-  local ok, f = pcall(io.open, BKFILE, "r")
+  local ok, f = pcall(io.open, path, "r")
   if not ok or not f then return nil end
   local s = ""
   if io.read then
@@ -238,6 +239,12 @@ local function readBackup()
   local n = tonumber(string.match(s, "(%d+)"))
   if n and n >= 0 and n <= 2000 then return n end
   return nil
+end
+
+local function readBackup()
+  local n = readBackupFile(BKFILE)
+  if n then return n end
+  return readBackupFile(BKFILE_OLD)
 end
 
 local function writeBackup(v)
