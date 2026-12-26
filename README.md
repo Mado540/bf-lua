@@ -4,14 +4,13 @@ EdgeTX Lua tools for Betaflight that talk over **MSP over CRSF telemetry**
 (ELRS / Crossfire), so you can do field work from the radio without a computer.
 
 > **IMPORTANT — telemetry must be ON in Betaflight.**
-> All three scripts (`bf_probe.lua`, `bf_modes.lua`, `bf_blackbox.lua`) need
-> `FEATURE_TELEMETRY` enabled in Betaflight (Configurator: **Receiver** tab →
-> **Telemetry** ON; CLI: `feature TELEMETRY`). If telemetry is switched OFF,
-> **none of the scripts work**: Betaflight does not handle MSP-over-CRSF
-> requests and the scripts cannot read data, test motors, edit modes or
-> check/erase blackbox flash.
+> All four scripts (`bf_probe.lua`, `bf_modes.lua`, `bf_blackbox.lua`,
+> `bf_idle.lua`) need `FEATURE_TELEMETRY` enabled in Betaflight
+> (Configurator: **Receiver** tab → **Telemetry** ON; CLI:
+> `feature TELEMETRY`). If telemetry is switched OFF, **none of the scripts
+> work**: Betaflight does not handle MSP-over-CRSF requests.
 
-Three tools (all go to `SCRIPTS/TOOLS/`):
+Four tools (all go to `SCRIPTS/TOOLS/`):
 
 ### `bf_probe.lua` — 3 pages (PAGE> cycles 1 → 2 → 3 → 1)
 
@@ -55,6 +54,21 @@ See [docs/MODES.md](docs/MODES.md) for how mode ranges and the capture work.
 - `.bbl` logs are downloaded over USB (phone OTG or PC), not over CRSF (too
   slow). See [docs/BLACKBOX.md](docs/BLACKBOX.md).
 
+### `bf_idle.lua` — motor idle scan / save / restore (separate Tools entry)
+**PROPS OFF, bench only.** Tests motors disarmed via `MSP_SET_MOTOR` (214)
+and reads DShot RPM (`MSP_MOTOR_TELEMETRY`, 139) to find the minimum
+`motor_idle` where all motors spin:
+- Page 1: current `motor_idle` (e.g. `550 (5.5%)`), backup value from SD,
+  last scan result, DShot telemetry on/off.
+- Page 2 — SCAN: double ENTER starts at current idle and raises `motor_idle`
+  by **+10 units (0.1%) every 1.2 s** until all motors report >= 300 RPM
+  (2 reads), or ENTER stops manually; motors are zeroed on stop/abort/armed.
+- Page 3 — APPLY: after a scan, double ENTER saves the found `motor_idle`
+  (`MSP_SET_ADVANCED_CONFIG` 91 + EEPROM 250 + reboot); old value is written
+  to `/SCRIPTS/TOOLS/bf_idle_backup.txt`. With no scan result it offers
+  **RESTORE** from that backup file.
+See [docs/IDLE.md](docs/IDLE.md).
+
 > Why separate files: on 128×64 radios (Boxer) the Lua heap is small — a single
 > script with probe + motor + map + modes together failed to load with
 > "script panic, not enough memory". Keeping the motor/map probe, modes editor
@@ -69,26 +83,28 @@ See [docs/MODES.md](docs/MODES.md) for how mode ranges and the capture work.
   on Boxer and TX16S.
 - Internal (or external) ELRS/Crossfire link running CRSF
 - **Telemetry ON in Betaflight** (Configurator: Receiver tab → Telemetry;
-  CLI: `feature TELEMETRY`) for **all three scripts** — without
+  CLI: `feature TELEMETRY`) for **all four scripts** — without
   `FEATURE_TELEMETRY` there is no MSP over CRSF (the telemetry task is gated
-  by that feature in firmware), so `bf_probe.lua`, `bf_modes.lua` and
-  `bf_blackbox.lua` do not work when telemetry is off
+  by that feature in firmware), so no script works when telemetry is off;
+  `bf_idle.lua` also needs bidirectional DShot for RPM auto-stop (manual
+  stop works without it)
 - Tested against Betaflight **2026.6.1** (MSP API 1.48), DShot + bidirectional
   DShot, 4 motors, QUADX
 - Recommend `Telem Ratio` 1:4 or 1:8 on ELRS (1:64 makes replies slow/timeout)
 
 ## Install
 
-Copy all three files to the SD card:
+Copy all four files to the SD card:
 
 ```
 SCRIPTS/TOOLS/bf_probe.lua
 SCRIPTS/TOOLS/bf_modes.lua
 SCRIPTS/TOOLS/bf_blackbox.lua
+SCRIPTS/TOOLS/bf_idle.lua
 ```
 
 Then on the radio: `SYS` → **Tools** → `bf_probe` / `bf_modes` /
-`bf_blackbox`.
+`bf_blackbox` / `bf_idle`.
 
 ## Safety
 
@@ -112,6 +128,10 @@ The script:
 - never touches receiver/port configuration
 - `bf_blackbox.lua` erases flash only after a double ENTER confirm, only while
   the FC reports disarmed and the blackbox device is `FLASH` (no motor activity)
+- `bf_idle.lua` **spins motors (props off!)** disarmed via `MSP_SET_MOTOR`:
+  double-ENTER start, only while disarmed, zeroes motors on stop/abort/armed/exit
+- `bf_idle.lua` `motor_idle` save/restore only after double ENTER + EEPROM;
+  old value saved in `/SCRIPTS/TOOLS/bf_idle_backup.txt`
 
 Note: Betaflight does not time out `motor_disarmed[]` by itself — if the radio
 link is lost while a motor is spinning it stays at the last value. Keep the
@@ -138,8 +158,9 @@ Offline harness (Lua 5.4 via `lupa`), fakes the FC and checks the MSP
 transport, chunking, probe values, motor page (spin/zero/armed block/beep/dir)
 and the map wizard (corner choices -> reorder -> 0x3002 payload); also checks
 blackbox status parsing (device/rate/flash size/used/free/full), the
-double-ENTER erase guard (armed block, no-flash board) and the USB MSC reboot
-page (`MSP_REBOOT` mode 2). Each test runs the full
+double-ENTER erase guard (armed block, no-flash board) the USB MSC reboot
+page (`MSP_REBOOT` mode 2) and motor-idle scan/save/restore + backup file
+handling (`bf_idle.lua`). Each test runs the full
 scenario on three screen profiles — 128x64 mono, 212x64 mono and 480x272 colour
 — and checks every drawn text box stays inside the screen and does not overlap
 the next line, plus the expected font/colour flag branch:
@@ -147,14 +168,14 @@ the next line, plus the expected font/colour flag branch:
 ```bash
 python3 - <<'PY'
 from lupa import LuaRuntime
-for t in ('tests/test_bf_probe.lua', 'tests/test_bf_modes.lua', 'tests/test_bf_blackbox.lua'):
+for t in ('tests/test_bf_probe.lua', 'tests/test_bf_modes.lua', 'tests/test_bf_blackbox.lua', 'tests/test_bf_idle.lua'):
     L = LuaRuntime(unpack_returned_tuples=True)
     L.execute(open(t).read())
 PY
 ```
 
 Run from the repository root (the harness loads `bf_probe.lua`,
-`bf_modes.lua`, `bf_blackbox.lua` from the current directory).
+`bf_modes.lua`, `bf_blackbox.lua`, `bf_idle.lua` from the current directory).
 
 ## License
 
