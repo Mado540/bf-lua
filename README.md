@@ -158,25 +158,28 @@ SCRIPTS/TOOLS/WTSHTF/bf_idle.lua
 `/Volumes/`, which the scan already covers), e.g.
 `curl -fsSL https://raw.githubusercontent.com/Mado540/bf-lua/main/install.sh | sh -s -- /Volumes/SDCARD`.
 
-**Windows (no WSL/Git Bash):** the radio shows up as a drive letter (e.g.
-`E:`); check it in File Explorer. Open **PowerShell** and run (replace `E:` if
-needed; `curl.exe` ships with Windows 10/11):
+**Windows (no WSL/Git Bash):** the radio shows up as a drive letter, but which
+one depends on what else is connected — don't guess it. Either check
+**File Explorer → This PC** (or `Get-Volume` in PowerShell), or let
+`install.ps1` find the candidates itself: it lists removable drives and any
+drive that already has `SCRIPTS\` or `RADIO\` (marked `(EdgeTX)`), uses the
+only one automatically, and shows a numbered menu (or lets you type a path)
+when there are several:
 
 ```powershell
-$d = 'E:\'; $b = 'https://raw.githubusercontent.com/Mado540/bf-lua/main'
-New-Item -ItemType Directory -Force "$d\SCRIPTS\TOOLS\BFTOOLS","$d\SCRIPTS\TOOLS\WTSHTF" | Out-Null
-curl.exe -fsSL "$b/bf_tools.lua"           -o "$d\SCRIPTS\TOOLS\bf_tools.lua"
-curl.exe -fsSL "$b/BFTOOLS/bf_probe.lua"   -o "$d\SCRIPTS\TOOLS\BFTOOLS\bf_probe.lua"
-curl.exe -fsSL "$b/BFTOOLS/bf_modes.lua"   -o "$d\SCRIPTS\TOOLS\BFTOOLS\bf_modes.lua"
-curl.exe -fsSL "$b/wtshtf/bf_blackbox.lua" -o "$d\SCRIPTS\TOOLS\WTSHTF\bf_blackbox.lua"
-curl.exe -fsSL "$b/wtshtf/bf_idle.lua"     -o "$d\SCRIPTS\TOOLS\WTSHTF\bf_idle.lua"
-Remove-Item "$d\SCRIPTS\TOOLS\bf_probe.lua","$d\SCRIPTS\TOOLS\bf_modes.lua","$d\SCRIPTS\TOOLS\wtshtf.lua" -ErrorAction SilentlyContinue
+$s = "$env:TEMP\bf-install.ps1"
+Invoke-WebRequest -UseBasicParsing -Uri https://raw.githubusercontent.com/Mado540/bf-lua/main/install.ps1 -OutFile $s
+powershell -ExecutionPolicy Bypass -File $s
 ```
 
-(Or just download the five raw files in a browser and copy them from
-`Downloads` into the same folders in File Explorer — the repo folder is
-`wtshtf/`, on the SD card it must be `WTSHTF/`. Remember to **Eject** the drive
-in the system tray before unplugging.)
+Or pass the right drive directly: `powershell -ExecutionPolicy Bypass -File $s -Path E:\`.
+The script downloads all five files (`SCRIPTS\TOOLS\bf_tools.lua`,
+`BFTOOLS\{bf_probe,bf_modes}.lua`, `WTSHTF\{bf_blackbox,bf_idle}.lua`) and
+removes the old top-level `bf_probe.lua` / `bf_modes.lua` / `wtshtf.lua`.
+You can also just download the five raw files in a browser and copy them from
+`Downloads` into the same folders in File Explorer (repo folder `wtshtf/` →
+SD `WTSHTF\`). Remember to **Eject** the drive in the system tray before
+unplugging.
 
 **iPhone / iPad (iOS/iPadOS, no computer):** the **Files** app can read/write
 external drives (USB-C on newer iPhones/iPads; older Lightning models need a
