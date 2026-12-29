@@ -71,7 +71,26 @@ Wait about a second after M1 for the banner and `# ` prompt.
   or any app with a Betaflight CLI over USB.
 - Worth one test on a single quad: `feature -TELEMETRY` + `save`, then run
   M1 -> M2 -> M3 -> M4 -> M1 -> M2 and check `TELE...` goes `on`.
-- Macros can also be stored in the app config (export/import); if the
-  app's exported config is at hand, add it here so it can be imported
-  directly.
+## Ready-made app config (import instead of typing the macros)
+
+[`serial_usb_terminal_config.json`](serial_usb_terminal_config.json) is the
+complete Serial USB Terminal configuration for this workflow: serial settings
+(115200 8-N-1, flow None, LF), UTF-8, and macros M1-M6 already filled in
+(M1 = `#` with **Send w/o Newline**; M2-M6 = **Send** with LF).
+
+Raw link:
+`https://raw.githubusercontent.com/Mado540/bf-lua/main/docs/serial_usb_terminal_config.json`
+
+1. Download the file on the phone (browser -> Save/Download). If the import
+   does not see it, copy/rename it into the `Download` folder.
+2. In the app: menu (top-right ⋮ / hamburger) -> **Configuration** ->
+   **Import** (the same menu has **Export** to back up your own settings) and
+   pick the file.
+3. Macros M1-M6 and the serial settings are then in place; connect the FC and
+   run the workflow above.
+
+Note: in the config file `action` 0 = Send (adds newline), 1 = Send w/o
+Newline, 2 = Insert. Only M1 is 1; if you edit macros by hand, keep M2-M6 on
+**Send** -- with Send w/o Newline the CLI never receives the end of the line
+and nothing runs.
 
