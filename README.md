@@ -157,6 +157,44 @@ SCRIPTS/TOOLS/WTSHTF/bf_idle.lua
 (Windows: copy these five from the repo — `bf_tools.lua` at the root,
 `BFTOOLS/*`, and `wtshtf/*` into `SCRIPTS/TOOLS/WTSHTF/`.)
 
+**Phone only (Android, no computer):** the radio and its SD card show up as a
+plain USB drive, so a file manager is enough.
+
+1. Connect the radio to the phone with a USB-C **OTG** adapter/cable (or just
+   take the microSD card out of the radio and put it into the phone/card
+   reader). If the phone asks what to do with the USB device, allow it / open
+   it in **Files**.
+2. Download the five raw files with the phone browser — tap each link (or
+   long-press -> Download):
+   - `https://raw.githubusercontent.com/Mado540/bf-lua/main/bf_tools.lua`
+   - `https://raw.githubusercontent.com/Mado540/bf-lua/main/BFTOOLS/bf_probe.lua`
+   - `https://raw.githubusercontent.com/Mado540/bf-lua/main/BFTOOLS/bf_modes.lua`
+   - `https://raw.githubusercontent.com/Mado540/bf-lua/main/wtshtf/bf_blackbox.lua`
+   - `https://raw.githubusercontent.com/Mado540/bf-lua/main/wtshtf/bf_idle.lua`
+   (note: the repo folder is `wtshtf/`, on the SD card it must be `WTSHTF/`).
+   Check that the downloaded names end in `.lua` (not `.txt`).
+3. In **Files** open the USB drive, then create the folders
+   `SCRIPTS/TOOLS/BFTOOLS/` and `SCRIPTS/TOOLS/WTSHTF/` (use the existing
+   `SCRIPTS/TOOLS/` if the SD card already has EdgeTX on it). Copy the
+   downloaded files into place:
+   ```
+   SCRIPTS/TOOLS/bf_tools.lua
+   SCRIPTS/TOOLS/BFTOOLS/bf_probe.lua
+   SCRIPTS/TOOLS/BFTOOLS/bf_modes.lua
+   SCRIPTS/TOOLS/WTSHTF/bf_blackbox.lua
+   SCRIPTS/TOOLS/WTSHTF/bf_idle.lua
+   ```
+4. If the old layout is still there, delete the top-level
+   `SCRIPTS/TOOLS/bf_probe.lua`, `SCRIPTS/TOOLS/bf_modes.lua` and
+   `SCRIPTS/TOOLS/wtshtf.lua` (otherwise they show as extra Tools entries).
+5. **Eject / unmount** the USB drive in Android before unplugging (or before
+   putting the card back into the radio) — FAT caching can otherwise lose
+   files. Then on the radio: `SYS` → **Tools** → **BF-Tools**.
+
+`install.sh` (Termux) is not recommended on Android: the OTG drive is not a
+normal shell path under Termux storage permissions, so the file manager route
+above is simpler and reliable.
+
 Then on the radio: `SYS` → **Tools** → **BF-Tools**; choose `Probe`, `Modes`
 or `WTSHTF` → `Motor idle` / `Blackbox`.
 Do **not** copy the child scripts directly into `SCRIPTS/TOOLS/` — they would
