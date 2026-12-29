@@ -1,4 +1,4 @@
--- test_wtshtf.lua — offline harness for wtshtf.lua launcher (lupa / Lua 5.4)
+-- test_bf_tools.lua — offline harness for bf_tools.lua launcher (lupa / Lua 5.4)
 -- Runs the scenario on three screen profiles and checks text bboxes.
 bit32 = {
   band = function(a, b) return a & b end,
@@ -82,6 +82,8 @@ local function runProfile(P)
       return nil, "missing"
     end
     local map = {
+      ["/SCRIPTS/TOOLS/BFTOOLS/bf_probe.lua"] = "BFTOOLS/bf_probe.lua",
+      ["/SCRIPTS/TOOLS/BFTOOLS/bf_modes.lua"] = "BFTOOLS/bf_modes.lua",
       ["/SCRIPTS/TOOLS/WTSHTF/bf_idle.lua"] = "wtshtf/bf_idle.lua",
       ["/SCRIPTS/TOOLS/WTSHTF/bf_blackbox.lua"] = "wtshtf/bf_blackbox.lua",
     }
@@ -93,7 +95,7 @@ local function runProfile(P)
   end
   loadScript = realLoadScript
 
-  local f = assert(loadfile("wtshtf.lua"))
+  local f = assert(loadfile("bf_tools.lua"))
   local S = f()
 
   local fails = 0
@@ -114,16 +116,34 @@ local function runProfile(P)
 
   S.init()
   ticks(5)
-  check(has("WTSHTF"), "menu title shown")
-  check(has("> Motor idle"), "first entry selected by default")
-  check(has("Blackbox"), "second entry listed")
-  check(has("Scan minimal motor idle"), "selected tool description shown")
+  check(has("BF-Tools"), "root menu title shown")
+  check(has("> Probe"), "Probe selected by default")
+  check(has("Modes"), "Modes listed")
+  check(has("WTSHTF"), "WTSHTF group listed last")
+  check(has("Info, motors, map"), "selected tool description shown")
   check(has("Dial=select ENT=run"), "menu hint shown")
 
   ev(EVT_VIRTUAL_NEXT)
   ticks(2)
+  check(has("> Modes"), "dial moves selection to Modes")
+  check(has("Mode ranges editor"), "description follows selection")
+  ev(EVT_VIRTUAL_NEXT)
+  ticks(2)
+  check(has("> WTSHTF"), "dial moves selection to WTSHTF group")
+  check(has("Emergency tools"), "group description shown")
+  check(has("Dial=select ENT=open"), "group hint shown")
+
+  -- open WTSHTF submenu
+  ev(EVT_VIRTUAL_ENTER)
+  ticks(2)
+  check(has("> Motor idle"), "submenu first entry selected")
+  check(has("Blackbox"), "submenu second entry listed")
+  check(has("Scan minimal motor idle"), "submenu description shown")
+  check(has("Dial=select ENT=run"), "submenu hint shown")
+  ev(EVT_VIRTUAL_NEXT)
+  ticks(2)
   check(has("> Blackbox"), "dial moves selection to Blackbox")
-  check(has("Blackbox logs & USB MSC"), "description follows selection")
+  check(has("Blackbox logs & USB MSC"), "description follows selection in submenu")
   ev(EVT_VIRTUAL_PREV)
   ticks(2)
   check(has("> Motor idle"), "dial back to Motor idle")
@@ -133,13 +153,13 @@ local function runProfile(P)
   ticks(5)
   check(loadCalls[#loadCalls] == "/SCRIPTS/TOOLS/WTSHTF/bf_idle.lua", "launcher loads bf_idle from WTSHTF folder")
   check(has("MOTOR IDLE"), "child bf_idle draws its status page")
-  check(not has("WTSHTF"), "launcher does not draw over child")
+  check(not has("BF-Tools"), "launcher does not draw over child")
 
-  -- EXIT inside child returns to WTSHTF menu, not out of Tools
+  -- EXIT inside child returns to WTSHTF submenu, not out of Tools
   local res = S.run(EVT_VIRTUAL_EXIT)
   ticks(2)
   check(res == 0, "child EXIT does not quit the launcher")
-  check(has("WTSHTF"), "back on WTSHTF menu after child exit")
+  check(has("> Motor idle") and not has("> Probe"), "back on WTSHTF submenu after child exit")
   check(has("back: Motor idle"), "menu reports returned tool")
 
   -- launch Blackbox
@@ -151,17 +171,47 @@ local function runProfile(P)
   check(has("BLACKBOX"), "child bf_blackbox draws its status page")
   S.run(EVT_VIRTUAL_EXIT)
   ticks(2)
-  check(has("WTSHTF") and has("back: Blackbox"), "EXIT from blackbox returns to menu")
+  check(has("> Blackbox") and has("back: Blackbox"), "EXIT from blackbox returns to submenu")
 
-  -- load failure is reported and stays on menu
+  -- load failure is reported and stays on submenu
   failNext = true
   ev(EVT_VIRTUAL_ENTER)
   ticks(2)
   check(has("load failed: Blackbox"), "missing child script reports load failure")
-  check(has("WTSHTF"), "menu stays after load failure")
+  check(has("> Blackbox"), "submenu stays after load failure")
 
-  -- EXIT on menu leaves Tools
-  check(S.run(EVT_VIRTUAL_EXIT) == 1, "EXIT on WTSHTF menu quits to Tools")
+  -- EXIT in submenu returns to root (selection on WTSHTF kept)
+  local r2 = S.run(EVT_VIRTUAL_EXIT)
+  ticks(2)
+  check(r2 == 0, "EXIT in submenu does not quit the launcher")
+  check(has("BF-Tools") and has("> WTSHTF"), "submenu EXIT returns to root on WTSHTF row")
+
+  -- launch Probe from root
+  ev(EVT_VIRTUAL_PREV)
+  ev(EVT_VIRTUAL_PREV)
+  ticks(2)
+  check(has("> Probe"), "dial back to Probe")
+  ev(EVT_VIRTUAL_ENTER)
+  ticks(5)
+  check(loadCalls[#loadCalls] == "/SCRIPTS/TOOLS/BFTOOLS/bf_probe.lua", "launcher loads bf_probe from BFTOOLS folder")
+  check(has("PAGE> next"), "child bf_probe draws its probe page")
+  S.run(EVT_VIRTUAL_EXIT)
+  ticks(2)
+  check(has("BF-Tools") and has("back: Probe"), "EXIT from probe returns to root")
+
+  -- launch Modes from root
+  ev(EVT_VIRTUAL_NEXT)
+  ticks(2)
+  ev(EVT_VIRTUAL_ENTER)
+  ticks(5)
+  check(loadCalls[#loadCalls] == "/SCRIPTS/TOOLS/BFTOOLS/bf_modes.lua", "launcher loads bf_modes from BFTOOLS folder")
+  check(has("MODES "), "child bf_modes draws its modes page")
+  S.run(EVT_VIRTUAL_EXIT)
+  ticks(2)
+  check(has("BF-Tools") and has("back: Modes"), "EXIT from modes returns to root")
+
+  -- EXIT on root menu leaves Tools
+  check(S.run(EVT_VIRTUAL_EXIT) == 1, "EXIT on root menu quits to Tools")
 
   check(#geo == 0, "no text out of bounds or overlapping")
   for i = 1, math.min(4, #geo) do print("  GEO: " .. geo[i]) end

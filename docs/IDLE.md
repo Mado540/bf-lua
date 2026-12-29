@@ -61,5 +61,6 @@ the simulated weak-motor threshold, zeroing after stop, save + EEPROM +
 reboot + backup file, restore from backup, old top-level backup fallback,
 and text bounding boxes.
 
-The script lives in `SCRIPTS/TOOLS/WTSHTF/` and is opened from the **WTSHTF**
-Tools entry (`wtshtf.lua`); `EXIT` on page 1 returns to the WTSHTF menu.
+The script lives in `SCRIPTS/TOOLS/WTSHTF/` and is opened from the **BF-Tools**
+Tools entry (`bf_tools.lua`) → **WTSHTF** → **Motor idle**; `EXIT` on page 1
+returns to the WTSHTF submenu.

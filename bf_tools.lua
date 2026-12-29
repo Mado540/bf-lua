@@ -1,14 +1,21 @@
--- wtshtf.lua  v1  (WTSHTF launcher — tools under /SCRIPTS/TOOLS/WTSHTF/)
--- TNS|WTSHTF|TNE
+-- bf_tools.lua  v1  (BF-Tools launcher — tools under BFTOOLS/ and WTSHTF/)
+-- TNS|BF-Tools|TNE
 -- EdgeTX 2.10.x Tools entry. Shows a menu and runs the picked script via
 -- loadScript(), forwarding events and init/exit. EXIT inside a tool returns
--- to this menu; EXIT on this menu leaves Tools.
+-- to this menu; EXIT in a submenu returns to the root menu; EXIT on the root
+-- menu leaves Tools.
 
-local BASE = "/SCRIPTS/TOOLS/WTSHTF/"
+local BASE = "/SCRIPTS/TOOLS/"
+local DIR_TOOLS = "BFTOOLS/"
+local DIR_WTSHTF = "WTSHTF/"
 
-local TOOLS = {
-  { file = "bf_idle.lua",     label = "Motor idle", desc = "Scan minimal motor idle" },
-  { file = "bf_blackbox.lua", label = "Blackbox",   desc = "Blackbox logs & USB MSC" },
+local ROOT = {
+  { dir = DIR_TOOLS, file = "bf_probe.lua", label = "Probe",  desc = "Info, motors, map" },
+  { dir = DIR_TOOLS, file = "bf_modes.lua", label = "Modes",  desc = "Mode ranges editor" },
+  { label = "WTSHTF", desc = "Emergency tools", group = {
+    { dir = DIR_WTSHTF, file = "bf_idle.lua",     label = "Motor idle", desc = "Scan minimal motor idle" },
+    { dir = DIR_WTSHTF, file = "bf_blackbox.lua", label = "Blackbox",   desc = "Blackbox logs & USB MSC" },
+  } },
 }
 
 -- ---------------- layout ----------------
@@ -25,7 +32,7 @@ local DOT = COL and 24 or 10
 local function fit(s)
   if sizeText(s) > W - 2 then
     local n = #s
-    while sizeText(string.sub(s, 1, n)) + DOT > W - 2 do n = n - 1 end
+    while n > 0 and sizeText(string.sub(s, 1, n)) + DOT > W - 2 do n = n - 1 end
     s = string.sub(s, 1, n) .. ".."
   end
   return s
@@ -43,9 +50,17 @@ local EV_NEXT_REPT = EVT_VIRTUAL_NEXT_REPT
 local EV_PREV_REPT = EVT_VIRTUAL_PREV_REPT
 
 -- ---------------- state ----------------
-local sel, top = 1, 1
-local child, childIdx = nil, nil
+local menus = {}
+local child, childLabel = nil, nil
 local msg, msgUntil = "", 0
+
+local function newMenu(list, title)
+  return { list = list, title = title, sel = 1, top = 1, back = nil }
+end
+
+local function cur()
+  return menus[#menus]
+end
 
 local function now()
   local t = tonumber(getTime())
@@ -61,34 +76,40 @@ end
 local ROWS = math.floor((BOT - 2 * LINE) / LINE)
 if ROWS < 1 then ROWS = 1 end
 
-local function clampTop()
-  if sel < top then top = sel end
-  if sel >= top + ROWS then top = sel - ROWS + 1 end
-  if top < 1 then top = 1 end
-  if top > #TOOLS then top = math.max(1, #TOOLS - ROWS + 1) end
+local function clampTop(m)
+  local n = #m.list
+  if m.sel < 1 then m.sel = 1 end
+  if m.sel > n then m.sel = n end
+  if m.sel < m.top then m.top = m.sel end
+  if m.sel >= m.top + ROWS then m.top = m.sel - ROWS + 1 end
+  if m.top < 1 then m.top = 1 end
+  if m.top > n - ROWS + 1 then m.top = math.max(1, n - ROWS + 1) end
 end
 
 local function drawMenu()
+  local m = cur()
   lcd.clear()
-  dtext(0, "WTSHTF")
+  dtext(0, m.title)
   for r = 1, ROWS do
-    local i = top + r - 1
-    if i > #TOOLS then break end
-    local t = TOOLS[i]
-    local prefix = (i == sel) and "> " or "  "
+    local i = m.top + r - 1
+    if i > #m.list then break end
+    local t = m.list[i]
+    local prefix = (i == m.sel) and "> " or "  "
     dtext(r * LINE, prefix .. t.label)
   end
-  local cur = TOOLS[sel]
-  dtext(BOT - LINE, cur and cur.desc or "")
+  local curItem = m.list[m.sel]
+  dtext(BOT - LINE, curItem and curItem.desc or "")
   local foot
-  if now() < msgUntil then foot = msg else foot = "Dial=select ENT=run" end
+  if now() < msgUntil then foot = msg
+  elseif curItem and curItem.group then foot = "Dial=select ENT=open"
+  else foot = "Dial=select ENT=run" end
   dtext(BOT, foot)
 end
 
 local function doExitChild()
   local c = child
   child = nil
-  childIdx = nil
+  childLabel = nil
   if c then
     if type(c.exit) == "function" then pcall(c.exit) end
     c = nil
@@ -96,15 +117,15 @@ local function doExitChild()
   end
 end
 
-local function launch(idx)
-  local t = TOOLS[idx]
-  if not t then return end
+local function launch(t)
+  if not t or not t.file then return end
   local loader = loadScript
   if type(loader) ~= "function" then
     msgNow("no loadScript")
     return
   end
-  local ok, f = pcall(loader, BASE .. t.file)
+  local path = BASE .. (t.dir or "") .. t.file
+  local ok, f = pcall(loader, path)
   if not ok or type(f) ~= "function" then
     msgNow("load failed: " .. t.label)
     return
@@ -115,7 +136,7 @@ local function launch(idx)
     return
   end
   child = mod
-  childIdx = idx
+  childLabel = t.label
   if type(mod.init) == "function" then
     local ok3 = pcall(mod.init)
     if not ok3 then
@@ -126,25 +147,34 @@ local function launch(idx)
   end
 end
 
+local function openGroup(t)
+  local m = cur()
+  local sub = newMenu(t.group, t.label)
+  sub.back = { sel = m.sel, top = m.top }
+  menus[#menus + 1] = sub
+  clampTop(sub)
+end
+
 -- ---------------- lifecycle ----------------
 function init()
-  sel = 1
-  top = 1
+  menus = { newMenu(ROOT, "BF-Tools") }
   child = nil
-  childIdx = nil
+  childLabel = nil
   msg, msgUntil = "", 0
-  clampTop()
+  clampTop(cur())
 end
 
 function run(event, touchState)
   if child then
     local ok, res = pcall(child.run, event, touchState)
     if not ok then
+      local lab = childLabel or ""
       doExitChild()
       msgNow("tool error")
+      if lab ~= "" then msg = msg .. ": " .. lab; msgUntil = now() + 200 end
       drawMenu()
     elseif res and res ~= 0 then
-      local lab = (childIdx and TOOLS[childIdx] and TOOLS[childIdx].label) or ""
+      local lab = childLabel or ""
       doExitChild()
       if lab ~= "" then msgNow("back: " .. lab) end
       drawMenu()
@@ -152,17 +182,31 @@ function run(event, touchState)
     return 0
   end
 
+  local m = cur()
   if event == EV_EXIT then
+    if #menus > 1 then
+      menus[#menus] = nil
+      local p = cur()
+      if m.back then p.sel = m.back.sel; p.top = m.back.top end
+      clampTop(p)
+      drawMenu()
+      return 0
+    end
     return 1
   elseif (EV_NEXT and event == EV_NEXT) or (EV_NEXT_REPT and event == EV_NEXT_REPT) then
-    sel = (sel % #TOOLS) + 1
-    clampTop()
+    m.sel = (m.sel % #m.list) + 1
+    clampTop(m)
   elseif (EV_PREV and event == EV_PREV) or (EV_PREV_REPT and event == EV_PREV_REPT) then
-    sel = ((sel - 2) % #TOOLS) + 1
-    clampTop()
+    m.sel = ((m.sel - 2) % #m.list) + 1
+    clampTop(m)
   elseif event == EV_ENTER then
-    launch(sel)
-    if child then return 0 end
+    local t = m.list[m.sel]
+    if t and t.group then
+      openGroup(t)
+    else
+      launch(t)
+      if child then return 0 end
+    end
   end
 
   drawMenu()

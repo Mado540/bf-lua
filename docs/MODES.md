@@ -41,7 +41,8 @@ with `getValue("ch5")` … `getValue("ch16")`:
 
 ## Using the MODES editor (`bf_modes.lua`)
 
-The modes editor is a separate Tools entry (`SYS` → Tools → `bf_modes`); on
+The modes editor is opened from the BF-Tools entry (`SYS` → Tools →
+**BF-Tools** → `Modes`); on
 128×64 radios the combined probe+motor+map+modes script ran out of Lua memory,
 so it lives in its own file (same MSP transport).
 

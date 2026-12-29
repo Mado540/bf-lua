@@ -263,7 +263,7 @@ local function runProfile(P)
   end
 
   -- load script fresh for this profile
-  local f = assert(loadfile("bf_probe.lua"))
+  local f = assert(loadfile("BFTOOLS/bf_probe.lua"))
   local S = f()
 
   local fails = 0

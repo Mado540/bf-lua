@@ -209,7 +209,7 @@ local function runProfile(P)
     return f.cmd, f.data
   end
 
-  local f = assert(loadfile("bf_modes.lua"))
+  local f = assert(loadfile("BFTOOLS/bf_modes.lua"))
   local S = f()
 
   local fails = 0

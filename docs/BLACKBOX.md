@@ -1,7 +1,7 @@
 # BLACKBOX status and erase (`bf_blackbox.lua`)
 
-`bf_blackbox.lua` is opened from the **WTSHTF** Tools entry (`wtshtf.lua`;
-the script lives in `SCRIPTS/TOOLS/WTSHTF/`). It reads Betaflight's blackbox
+`bf_blackbox.lua` is opened from the **BF-Tools** Tools entry (`bf_tools.lua`)
+→ **WTSHTF** → **Blackbox** (the script lives in `SCRIPTS/TOOLS/WTSHTF/`). It reads Betaflight's blackbox
 configuration and onboard dataflash summary over MSP-over-CRSF, and can erase
 the onboard flash from the radio.
 

@@ -4,17 +4,20 @@ EdgeTX Lua tools for Betaflight that talk over **MSP over CRSF telemetry**
 (ELRS / Crossfire), so you can do field work from the radio without a computer.
 
 > **IMPORTANT — telemetry must be ON in Betaflight.**
-> All tools (`bf_probe.lua`, `bf_modes.lua`, `wtshtf.lua`, plus the scripts it
-> launches from `SCRIPTS/TOOLS/WTSHTF/`: `bf_blackbox.lua`, `bf_idle.lua`)
+> All tools (the `bf_tools.lua` launcher and the scripts it launches from
+> `SCRIPTS/TOOLS/BFTOOLS/` (`bf_probe.lua`, `bf_modes.lua`) and
+> `SCRIPTS/TOOLS/WTSHTF/` (`bf_blackbox.lua`, `bf_idle.lua`))
 > need `FEATURE_TELEMETRY` enabled in Betaflight
 > (Configurator: **Receiver** tab → **Telemetry** ON; CLI:
 > `feature TELEMETRY`). If telemetry is switched OFF, **none of the scripts
 > work**: Betaflight does not handle MSP-over-CRSF requests.
 
-Three Tools entries (`bf_probe.lua`, `bf_modes.lua` and the `WTSHTF` launcher
-`wtshtf.lua` that opens the two scripts in `SCRIPTS/TOOLS/WTSHTF/`):
+One Tools entry — **BF-Tools** (`bf_tools.lua`) — that opens a menu:
+`Probe` → `BFTOOLS/bf_probe.lua`, `Modes` → `BFTOOLS/bf_modes.lua`, and
+`WTSHTF` → emergency submenu (`Motor idle`, `Blackbox` from
+`SCRIPTS/TOOLS/WTSHTF/`):
 
-### `bf_probe.lua` — 3 pages (PAGE> cycles 1 → 2 → 3 → 1)
+### `bf_probe.lua` — 3 pages (BF-Tools → Probe) (PAGE> cycles 1 → 2 → 3 → 1)
 
 - **Page 1 — INFO** (read-only): API version, FC variant/version, motor count,
   motor protocol (DShot150/300/600 ...), bidirectional DShot, feature mask,
@@ -32,30 +35,32 @@ Page keys (`PAGE>` / `PAGE<`) cycle pages 1 → 2 → 3 → 1; `EXIT` on page
 2/3 zeroes the motors and returns to page 1; `EXIT` on page 1 quits the
 script (`long EXIT` always force-quits).
 
-### `bf_modes.lua` — MODES editor (separate Tools entry)
+### `bf_modes.lua` — MODES editor (BF-Tools → Modes)
 Lists the FC's mode-range slots (ARMED, ANGLE, HORIZON, BEEPER, PREARM,
 CRASHFLIP, USER1..4, GPS RESCUE ...) with AUX channel and step range; a wizard
 lets you pick a slot, pick the mode (names read from the FC), capture the
 switch by moving it on the radio, and writes `MSP_SET_MODE_RANGE` (35) + EEPROM.
 See [docs/MODES.md](docs/MODES.md) for how mode ranges and the capture work.
 
-### `wtshtf.lua` — WTSHTF launcher (separate Tools entry, last in the list)
+### `bf_tools.lua` — BF-Tools launcher (the single Tools entry)
 EdgeTX's Tools menu scans only the top level of `SCRIPTS/TOOLS/` (subfolders
-are skipped by the firmware). So the WTSHTF scripts live in
-`SCRIPTS/TOOLS/WTSHTF/` and a single visible **WTSHTF** entry (`wtshtf.lua`)
-opens them:
-- **Motor idle** → `WTSHTF/bf_idle.lua` (motor idle scan / save / restore)
-- **Blackbox** → `WTSHTF/bf_blackbox.lua` (blackbox status / erase / USB MSC)
+are skipped by the firmware). So all tools live in subfolders and one visible
+**BF-Tools** entry (`bf_tools.lua`, label from `TNS|BF-Tools|TNE`) opens a
+menu:
+- **Probe** → `BFTOOLS/bf_probe.lua` (info / motor test / map wizard)
+- **Modes** → `BFTOOLS/bf_modes.lua` (mode ranges editor)
+- **WTSHTF** → emergency submenu (**last entry**):
+  - **Motor idle** → `WTSHTF/bf_idle.lua` (motor idle scan / save / restore)
+  - **Blackbox** → `WTSHTF/bf_blackbox.lua` (blackbox status / erase / USB MSC)
 
-Dial (`EVT_VIRTUAL_NEXT` / `PREV`) selects, `ENTER` runs the selected tool,
-`EXIT` inside a tool returns to the WTSHTF menu, and `EXIT` on the WTSHTF menu
-leaves Tools. The label `WTSHTF` comes from the `TNS|WTSHTF|TNE` marker in the
-script header (EdgeTX tool-name feature), which also sorts it after
-`bf_modes` / `bf_probe`. Each child is loaded with `loadScript()` and
-`init` / `run` / `exit` are forwarded; only one child is loaded at a time
-(Boxer Lua heap is small).
+Dial (`EVT_VIRTUAL_NEXT` / `PREV`) selects, `ENTER` runs the selected tool (or
+opens the WTSHTF submenu), `EXIT` inside a tool returns to the menu, `EXIT` in
+the WTSHTF submenu returns to the root menu, and `EXIT` on the root menu leaves
+Tools. Each child is loaded with `loadScript()` and `init` / `run` / `exit`
+are forwarded; only one child is loaded at a time (Boxer Lua heap is small —
+a single merged script already panicked with "not enough memory").
 
-### `bf_blackbox.lua` — BLACKBOX status + erase (WTSHTF sub-tool)
+### `bf_blackbox.lua` — BLACKBOX status + erase (BF-Tools → WTSHTF → Blackbox)
 - **Page 1 — BLACKBOX**: shows armed state, blackbox device + sample rate,
   onboard flash size / used / free and state (`READY`, `FULL - erase!`,
   `NO FLASH`, `NOT READY`, `erasing...`). `ENTER` refreshes, values also
@@ -72,7 +77,7 @@ script header (EdgeTX tool-name feature), which also sorts it after
 - `.bbl` logs are downloaded over USB (phone OTG or PC), not over CRSF (too
   slow). See [docs/BLACKBOX.md](docs/BLACKBOX.md).
 
-### `bf_idle.lua` — motor idle scan / save / restore (WTSHTF sub-tool)
+### `bf_idle.lua` — motor idle scan / save / restore (BF-Tools → WTSHTF → Motor idle)
 **PROPS OFF, bench only.** Tests motors disarmed via `MSP_SET_MOTOR` (214)
 and reads DShot RPM (`MSP_MOTOR_TELEMETRY`, 139) to find the minimum
 `motor_idle` where all motors spin:
@@ -113,20 +118,22 @@ See [docs/IDLE.md](docs/IDLE.md).
 
 ## Install
 
-Copy the files to the SD card keeping the `WTSHTF` subfolder:
+Copy the files to the SD card keeping the two subfolders:
 
 ```
-SCRIPTS/TOOLS/bf_probe.lua
-SCRIPTS/TOOLS/bf_modes.lua
-SCRIPTS/TOOLS/wtshtf.lua
+SCRIPTS/TOOLS/bf_tools.lua
+SCRIPTS/TOOLS/BFTOOLS/bf_probe.lua
+SCRIPTS/TOOLS/BFTOOLS/bf_modes.lua
 SCRIPTS/TOOLS/WTSHTF/bf_blackbox.lua
 SCRIPTS/TOOLS/WTSHTF/bf_idle.lua
 ```
 
-Then on the radio: `SYS` → **Tools** → `bf_modes` / `bf_probe` / `WTSHTF`
-(or `wtshtf`); inside WTSHTF choose `Motor idle` or `Blackbox`.
-Do **not** copy `bf_blackbox.lua` / `bf_idle.lua` directly into
-`SCRIPTS/TOOLS/` — they would show up as extra top-level entries.
+Then on the radio: `SYS` → **Tools** → **BF-Tools**; choose `Probe`, `Modes`
+or `WTSHTF` → `Motor idle` / `Blackbox`.
+Do **not** copy the child scripts directly into `SCRIPTS/TOOLS/` — they would
+show up as extra top-level entries. If you had the older layout, delete the
+old top-level `bf_probe.lua`, `bf_modes.lua` and `wtshtf.lua`.
+The motor-idle backup file stays at `SCRIPTS/TOOLS/WTSHTF/bf_idle_backup.txt`.
 
 ## Safety
 
@@ -183,9 +190,9 @@ and the map wizard (corner choices -> reorder -> 0x3002 payload); also checks
 blackbox status parsing (device/rate/flash size/used/free/full), the
 double-ENTER erase guard (armed block, no-flash board) the USB MSC reboot
 page (`MSP_REBOOT` mode 2), motor-idle scan/save/restore + backup file
-handling (`bf_idle.lua`), and the WTSHTF launcher menu (`wtshtf.lua`: load
-from the WTSHTF folder, selection, child EXIT returns to menu, load-failure
-message). Each test runs the full
+handling (`bf_idle.lua`), and the BF-Tools launcher menu (`bf_tools.lua`: load
+from the BFTOOLS/ and WTSHTF/ folders, selection, WTSHTF submenu open/back,
+child EXIT returns to menu, load-failure message). Each test runs the full
 scenario on three screen profiles — 128x64 mono, 212x64 mono and 480x272 colour
 — and checks every drawn text box stays inside the screen and does not overlap
 the next line, plus the expected font/colour flag branch:
@@ -193,14 +200,14 @@ the next line, plus the expected font/colour flag branch:
 ```bash
 python3 - <<'PY'
 from lupa import LuaRuntime
-for t in ('tests/test_bf_probe.lua', 'tests/test_bf_modes.lua', 'tests/test_bf_blackbox.lua', 'tests/test_bf_idle.lua', 'tests/test_wtshtf.lua'):
+for t in ('tests/test_bf_probe.lua', 'tests/test_bf_modes.lua', 'tests/test_bf_blackbox.lua', 'tests/test_bf_idle.lua', 'tests/test_bf_tools.lua'):
     L = LuaRuntime(unpack_returned_tuples=True)
     L.execute(open(t).read())
 PY
 ```
 
-Run from the repository root (the harness loads `bf_probe.lua`,
-`bf_modes.lua`, `wtshtf.lua` and `wtshtf/bf_blackbox.lua` /
+Run from the repository root (the harness loads `BFTOOLS/bf_probe.lua`,
+`BFTOOLS/bf_modes.lua`, `bf_tools.lua`, `wtshtf/bf_blackbox.lua` and
 `wtshtf/bf_idle.lua`).
 
 ## License
