@@ -118,7 +118,20 @@ See [docs/IDLE.md](docs/IDLE.md).
 
 ## Install
 
-Copy the files to the SD card keeping the two subfolders:
+**Easiest — one command (Linux/macOS), pointing at the mounted SD card root**
+(the folder that contains `SCRIPTS/`):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Mado540/bf-lua/main/install.sh \
+  | sh -s -- /media/$USER/SDCARD
+```
+
+`install.sh` downloads all five files into the two subfolders
+(`SCRIPTS/TOOLS/bf_tools.lua`, `SCRIPTS/TOOLS/BFTOOLS/{bf_probe,bf_modes}.lua`,
+`SCRIPTS/TOOLS/WTSHTF/{bf_blackbox,bf_idle}.lua`) and deletes the old top-level
+`bf_probe.lua` / `bf_modes.lua` / `wtshtf.lua` if present.
+
+**Manual — copy the files keeping the two subfolders:**
 
 ```
 SCRIPTS/TOOLS/bf_tools.lua
@@ -127,6 +140,9 @@ SCRIPTS/TOOLS/BFTOOLS/bf_modes.lua
 SCRIPTS/TOOLS/WTSHTF/bf_blackbox.lua
 SCRIPTS/TOOLS/WTSHTF/bf_idle.lua
 ```
+
+(Windows: copy these five from the repo — `bf_tools.lua` at the root,
+`BFTOOLS/*`, and `wtshtf/*` into `SCRIPTS/TOOLS/WTSHTF/`.)
 
 Then on the radio: `SYS` → **Tools** → **BF-Tools**; choose `Probe`, `Modes`
 or `WTSHTF` → `Motor idle` / `Blackbox`.
