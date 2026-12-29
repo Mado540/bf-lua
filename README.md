@@ -10,7 +10,9 @@ EdgeTX Lua tools for Betaflight that talk over **MSP over CRSF telemetry**
 > need `FEATURE_TELEMETRY` enabled in Betaflight
 > (Configurator: **Receiver** tab → **Telemetry** ON; CLI:
 > `feature TELEMETRY`). If telemetry is switched OFF, **none of the scripts
-> work**: Betaflight does not handle MSP-over-CRSF requests.
+> work**: Betaflight does not handle MSP-over-CRSF requests. Phone-only
+> (no computer)? See [docs/TELEMETRY.md](docs/TELEMETRY.md) — Serial USB
+> Terminal + CLI macros.
 
 One Tools entry — **BF-Tools** (`bf_tools.lua`) — that opens a menu:
 `Probe` → `BFTOOLS/bf_probe.lua`, `Modes` → `BFTOOLS/bf_modes.lua`, and
@@ -107,7 +109,8 @@ See [docs/IDLE.md](docs/IDLE.md).
   on Boxer and TX16S.
 - Internal (or external) ELRS/Crossfire link running CRSF
 - **Telemetry ON in Betaflight** (Configurator: Receiver tab → Telemetry;
-  CLI: `feature TELEMETRY`) for **all scripts** — without
+  CLI: `feature TELEMETRY`; phone USB terminal route:
+  [docs/TELEMETRY.md](docs/TELEMETRY.md)) for **all scripts** — without
   `FEATURE_TELEMETRY` there is no MSP over CRSF (the telemetry task is gated
   by that feature in firmware), so no script works when telemetry is off;
   `bf_idle.lua` also needs bidirectional DShot for RPM auto-stop (manual
