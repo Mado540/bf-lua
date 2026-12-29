@@ -154,8 +154,43 @@ SCRIPTS/TOOLS/WTSHTF/bf_blackbox.lua
 SCRIPTS/TOOLS/WTSHTF/bf_idle.lua
 ```
 
-(Windows: copy these five from the repo — `bf_tools.lua` at the root,
-`BFTOOLS/*`, and `wtshtf/*` into `SCRIPTS/TOOLS/WTSHTF/`.)
+**macOS:** the one-command installer above works as is (SD cards mount under
+`/Volumes/`, which the scan already covers), e.g.
+`curl -fsSL https://raw.githubusercontent.com/Mado540/bf-lua/main/install.sh | sh -s -- /Volumes/SDCARD`.
+
+**Windows (no WSL/Git Bash):** the radio shows up as a drive letter (e.g.
+`E:`); check it in File Explorer. Open **PowerShell** and run (replace `E:` if
+needed; `curl.exe` ships with Windows 10/11):
+
+```powershell
+$d = 'E:\'; $b = 'https://raw.githubusercontent.com/Mado540/bf-lua/main'
+New-Item -ItemType Directory -Force "$d\SCRIPTS\TOOLS\BFTOOLS","$d\SCRIPTS\TOOLS\WTSHTF" | Out-Null
+curl.exe -fsSL "$b/bf_tools.lua"           -o "$d\SCRIPTS\TOOLS\bf_tools.lua"
+curl.exe -fsSL "$b/BFTOOLS/bf_probe.lua"   -o "$d\SCRIPTS\TOOLS\BFTOOLS\bf_probe.lua"
+curl.exe -fsSL "$b/BFTOOLS/bf_modes.lua"   -o "$d\SCRIPTS\TOOLS\BFTOOLS\bf_modes.lua"
+curl.exe -fsSL "$b/wtshtf/bf_blackbox.lua" -o "$d\SCRIPTS\TOOLS\WTSHTF\bf_blackbox.lua"
+curl.exe -fsSL "$b/wtshtf/bf_idle.lua"     -o "$d\SCRIPTS\TOOLS\WTSHTF\bf_idle.lua"
+Remove-Item "$d\SCRIPTS\TOOLS\bf_probe.lua","$d\SCRIPTS\TOOLS\bf_modes.lua","$d\SCRIPTS\TOOLS\wtshtf.lua" -ErrorAction SilentlyContinue
+```
+
+(Or just download the five raw files in a browser and copy them from
+`Downloads` into the same folders in File Explorer — the repo folder is
+`wtshtf/`, on the SD card it must be `WTSHTF/`. Remember to **Eject** the drive
+in the system tray before unplugging.)
+
+**iPhone / iPad (iOS/iPadOS, no computer):** the **Files** app can read/write
+external drives (USB-C on newer iPhones/iPads; older Lightning models need a
+Camera/Lightning-to-USB adapter). The steps are the same as Android below:
+
+- in Safari tap each raw link and pick **Download** (files land in
+  **Files → Downloads**); check names end in `.lua`;
+- connect the radio via USB (or a card reader), open **Files → Browse**, pick
+  the external drive, create `SCRIPTS/TOOLS/BFTOOLS/` and
+  `SCRIPTS/TOOLS/WTSHTF/`, and move/copy the files into the same layout as the
+  manual list above (on iOS do it with long-press -> **Move**/**Copy**);
+- delete old top-level `bf_probe.lua`, `bf_modes.lua`, `wtshtf.lua` if present;
+- make sure the copy finished, then disconnect the drive and start the radio:
+  `SYS` → **Tools** → **BF-Tools**.
 
 **Phone only (Android, no computer):** the radio and its SD card show up as a
 plain USB drive, so a file manager is enough.
