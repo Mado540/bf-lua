@@ -6,7 +6,8 @@
 local A_BF, A_RAD = 0xC8, 0xEA
 local FT_REQ, FT_RSP, FT_WR = 0x7A, 0x7B, 0x7C
 local CHUNK = 7
-local TMO = 150
+local TMO = 250            -- 2.5 s without a new chunk (10 ms ticks)
+local TMO_MAX = 1000       -- 10 s absolute cap per request
 
 -- ---------------- layout ----------------
 local W = LCD_W or 128
@@ -34,7 +35,7 @@ end
 local txB, txPos, txCrc, txBusy, txSeq, txFT
 txPos, txCrc, txBusy, txSeq = 1, 0, false, 0
 local expCmd
-local awaiting, waitStart = false, 0
+local awaiting, waitStart, reqStart = false, 0, 0
 local rxBuf, rxSize, rxStarted, rxErr
 local cb
 
@@ -45,6 +46,9 @@ local namesStr
 local phase = 1          -- 1=read 34, 2=read 116, 3=read 119, 4=done
 local msel = 1
 local mw = 0             -- 0=list, 1=mode select, 2=capture, 3=confirm
+local fails = 0          -- consecutive failed reads in current phase
+local nameTries = 0      -- box-name retry rounds
+local tNames = 0         -- next box-name retry time
 local mwMode = 1
 local mwMn, mwMx
 local mwChan = 0
@@ -132,6 +136,7 @@ local function txPump()
       txBusy = false
       awaiting = true
       waitStart = now()
+      reqStart = waitStart
     end
   end
 end
@@ -145,7 +150,7 @@ local function finish(data, err)
 end
 
 local function rxFrame(data)
-  if not data or #data < 5 then return end
+  if not data or #data < 4 then return end
   local status = data[3]
   local start = bit32.band(status, 16) ~= 0
   local idx
@@ -164,8 +169,10 @@ local function rxFrame(data)
       return
     end
     rxStarted = true
+    waitStart = now()
   else
     if not rxStarted then return end
+    waitStart = now()
     idx = 4
   end
   while idx <= #data and #rxBuf < rxSize do
@@ -449,7 +456,10 @@ local function draw()
     end
   end
   dtext(6 * LINE, trim(disStr(armDis), 30))
-  local hl = (now() < msgUntil) and msg or "dial=slot ENT=edit"
+  local hl
+  if now() < msgUntil then hl = msg
+  elseif not boxList then hl = "names missing - re-enter"
+  else hl = "dial=slot ENT=edit" end
   dtext(BOT, trim(hl, 28))
 end
 
@@ -460,6 +470,8 @@ function init()
   mw = 0
   mwConfirm = 0
   tStatus = 0
+  fails, nameTries, tNames = 0, 0, 0
+  later = nil
   armedKnown = false
   if crossfireTelemetryPush() == nil then
     msgNow("NO CRSF/ELRS MODULE!")
@@ -486,11 +498,12 @@ function run(event, touchState)
 
   if awaiting then
     local nw = tonumber(now()) or 0
-    local ws = tonumber(waitStart)
-    if not ws then ws = nw; waitStart = ws end
+    local ws = tonumber(waitStart) or nw
     local dt = nw - ws
     if dt < 0 then dt = dt + 0x7FFFFFFF end
-    if dt > TMO then
+    local el = nw - (tonumber(reqStart) or nw)
+    if el < 0 then el = el + 0x7FFFFFFF end
+    if dt > TMO or el > TMO_MAX then
       finish(nil, nil)
     end
   end
@@ -508,59 +521,86 @@ function run(event, touchState)
     if not busy() then
       local t = now()
       if phase == 1 then
-        if send1(34, {}, function(d)
-             if d and #d >= 80 then
-               local m = {}
-               for sl = 1, 20 do
-                 local o = (sl - 1) * 4
-                 m[sl] = { perm = d[o + 1] or 0, aux = d[o + 2] or 0,
-                           st = d[o + 3] or 0, en = d[o + 4] or 0 }
-               end
-               mr = m
-             end
-           end) then
-          phase = 2
-        end
+        send1(34, {}, function(d)
+          if d and #d >= 80 then
+            local m = {}
+            for sl = 1, 20 do
+              local o = (sl - 1) * 4
+              m[sl] = { perm = d[o + 1] or 0, aux = d[o + 2] or 0,
+                        st = d[o + 3] or 0, en = d[o + 4] or 0 }
+            end
+            mr = m
+            fails = 0
+            phase = 2
+          else
+            fails = fails + 1
+            if fails >= 3 then
+              fails = 0
+              phase = 2
+              msgNow("no reply: modes")
+            end
+          end
+        end)
       elseif phase == 2 then
-        if send1(116, {}, function(d)
-             if d then
-               local s2 = ""
-               for i = 1, #d do
-                 local c = d[i]
-                 if c >= 32 and c < 127 then s2 = s2 .. string.char(c) end
-               end
-               namesStr = s2
-             end
-           end) then
-          phase = 3
-        end
+        send1(116, {}, function(d)
+          local s2 = ""
+          if d then
+            for i = 1, #d do
+              local c = d[i]
+              if c >= 32 and c < 127 then s2 = s2 .. string.char(c) end
+            end
+          end
+          if #s2 > 0 then
+            namesStr = s2
+            fails = 0
+            phase = 3
+          else
+            fails = fails + 1
+            if fails >= 3 then namesStr = nil; fails = 0; phase = 3; tNames = now() + 400 end
+          end
+        end)
       elseif phase == 3 then
-        if send1(119, {}, function(d)
-             if d and namesStr then
-               local names = parseNames(namesStr)
-               local bl = {}
-               for i = 1, math.min(#names, #d) do
-                 bl[i] = { id = d[i], name = names[i] }
+        send1(119, {}, function(d)
+          local ok = false
+          if d and namesStr and #namesStr > 0 and #d > 0 then
+            local names = parseNames(namesStr)
+            local bl = {}
+            for i = 1, math.min(#names, #d) do
+              bl[i] = { id = d[i], name = names[i] }
+            end
+            if #bl > 0 then boxList = bl; ok = true end
+          end
+          if ok then
+            fails = 0
+            phase = 4
+          else
+            fails = fails + 1
+            if fails >= 3 then fails = 0; phase = 4; tNames = now() + 400 end
+          end
+        end)
+      elseif phase == 4 then
+        if not boxList and nameTries < 5 and t >= tNames then
+          nameTries = nameTries + 1
+          fails = 0
+          namesStr = nil
+          phase = mr and 2 or 1
+          tNames = t + 400
+          msgNow("retry names " .. nameTries .. "/5")
+        elseif t >= tStatus then
+          if send1(150, {}, function(d)
+               if d and #d >= 10 then
+                 local fl = (d[7] or 0) + (d[8] or 0) * 256 + (d[9] or 0) * 65536 + (d[10] or 0) * 16777216
+                 armed = (fl % 2) == 1
+                 armedKnown = true
+                 local bc = d[16] or 0
+                 local b = 18 + bc
+                 if d[b + 3] then
+                   armDis = (d[b] or 0) + (d[b + 1] or 0) * 256 + (d[b + 2] or 0) * 65536 + (d[b + 3] or 0) * 16777216
+                 end
                end
-               boxList = bl
-             end
-           end) then
-          phase = 4
-        end
-      elseif phase == 4 and t >= tStatus then
-        if send1(150, {}, function(d)
-             if d and #d >= 10 then
-               local fl = (d[7] or 0) + (d[8] or 0) * 256 + (d[9] or 0) * 65536 + (d[10] or 0) * 16777216
-               armed = (fl % 2) == 1
-               armedKnown = true
-               local bc = d[16] or 0
-               local b = 18 + bc
-               if d[b + 3] then
-                 armDis = (d[b] or 0) + (d[b + 1] or 0) * 256 + (d[b + 2] or 0) * 65536 + (d[b + 3] or 0) * 16777216
-               end
-             end
-           end) then
-          tStatus = t + 100
+             end) then
+            tStatus = t + 100
+          end
         end
       end
     end

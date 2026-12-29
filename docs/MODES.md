@@ -99,3 +99,12 @@ List rows: `NN NAME  AUXx a-b` or `NN (empty)`.
   ranges for the same mode are OR-ed).
 - The FC validates writes: EEPROM/reboot is refused while armed, and only
   valid mode IDs are accepted.
+- **Names show `?` / footer `names missing`**: the mode names are read from
+  the FC via long multi-chunk MSP replies (`MSP_BOXNAMES` + `MSP_BOXIDS`) when
+  the tool opens. The tool now waits up to 2.5 s per chunk (10 s cap) and
+  retries the name read up to 5 times (`retry names N/5` at the bottom) if a
+  reply is lost or slow. A reply whose last chunk carries a single byte is
+  also accepted (that frame is 4 bytes long, earlier builds dropped it).
+  If the footer still says `names missing - re-enter`, leave the tool (EXIT)
+  and open it again; slow links (ELRS telem ratio 1:64 or lower) make the
+  read take longer. The slot list (AUX/steps) still works without names.

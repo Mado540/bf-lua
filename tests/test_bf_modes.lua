@@ -82,12 +82,17 @@ local function runProfile(P)
     modeRanges = { { 0, 0, 16, 48 }, { 1, 1, 8, 24 }, { 37, 1, 32, 48 } },
     armed = false,
     eeprom = 0,
+    tinyLast = true, -- BOXNAMES reply ends with a 1-byte CRSF chunk (as real FC can)
   }
   local toRadio = {}
   local rxCur, rxTotal, rxSawStart = {}, nil, false
   local replySeq = 0
 
   local function pushReply(cmd, payload)
+    if FC.drop116 and cmd == 116 and FC.drop116 > 0 then
+      FC.drop116 = FC.drop116 - 1
+      return
+    end
     local hdr = {}
     local size = #payload
     if size < 255 then
@@ -101,16 +106,25 @@ local function runProfile(P)
     local CH = 20
     local pos = 1
     local first = true
+    local fi = 0
     while pos <= #body do
+      local rem = #body - pos + 1
+      local take = math.min(CH, rem)
+      if FC.tinyLast and cmd == 116 and take == rem and take > 1 then
+        take = take - 1
+      end
       local chunk = {}
-      for i = pos, math.min(pos + CH - 1, #body) do chunk[#chunk + 1] = body[i] end
+      for i = pos, pos + take - 1 do chunk[#chunk + 1] = body[i] end
       local status = (replySeq % 16) + 32 + (first and 16 or 0)
       replySeq = replySeq + 1
       local frame = { 0xEA, 0xC8, status }
       for i = 1, #chunk do frame[#frame + 1] = chunk[i] end
-      toRadio[#toRadio + 1] = { cmd = 0x7B, data = frame }
-      pos = pos + CH
+      local at = 0
+      if FC.gap116 and cmd == 116 and fi > 0 then at = nowTick + fi * FC.gap116 end
+      toRadio[#toRadio + 1] = { cmd = 0x7B, data = frame, at = at }
+      pos = pos + take
       first = false
+      fi = fi + 1
     end
   end
 
@@ -188,8 +202,10 @@ local function runProfile(P)
   end
 
   function crossfireTelemetryPop()
-    local f = table.remove(toRadio, 1)
+    local f = toRadio[1]
     if not f then return nil end
+    if f.at and nowTick < f.at then return nil end
+    table.remove(toRadio, 1)
     return f.cmd, f.data
   end
 
@@ -216,6 +232,7 @@ local function runProfile(P)
   ticks(250)
 
   check(has("MODES 3/20"), "list header")
+  check(has("01 ARM"), "mode name shown (1-byte last chunk)")
   check(has("AUX1 16-48"), "slot 1 shown")
   check(has("AUX2 32-48"), "slot 3 shown")
 
@@ -290,6 +307,21 @@ local function runProfile(P)
   FC.armDis = 0
   ticks(150)
   check(not has("dis:"), "no dis line when 0")
+
+  -- transient lost BOXNAMES replies -> retry must recover the names
+  FC.drop116 = 2
+  S.init()
+  ticks(900)
+  check(has("01 ARM"), "names recovered after dropped BOXNAMES replies (retry)")
+  check(not has("?"), "no '?' placeholder after retry")
+  FC.drop116 = 0
+
+  -- slow link: several chunks, total > old 1.5 s timeout, each gap < 2.5 s
+  FC.gap116 = 110
+  S.init()
+  ticks(900)
+  check(has("01 ARM"), "names read over slow multi-chunk reply (progress timeout)")
+  FC.gap116 = nil
 
   check(#geo == 0, "no text out of bounds or overlapping")
   for i = 1, math.min(4, #geo) do print("  GEO: " .. geo[i]) end

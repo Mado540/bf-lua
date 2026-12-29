@@ -125,7 +125,7 @@ local function finish(data, err)
 end
 
 local function rxFrame(data)
-  if not data or #data < 5 then return end
+  if not data or #data < 4 then return end
   local status = data[3]
   local start = bit32.band(status, 16) ~= 0
   local idx
