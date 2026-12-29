@@ -118,8 +118,19 @@ See [docs/IDLE.md](docs/IDLE.md).
 
 ## Install
 
-**Easiest — one command (Linux/macOS), pointing at the mounted SD card root**
-(the folder that contains `SCRIPTS/`):
+**Easiest — one command (Linux/macOS).** Plug the radio in via USB (or insert
+the SD card) and run:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Mado540/bf-lua/main/install.sh | sh
+```
+
+Without an argument the installer scans `/media/$USER/*`, `/run/media/$USER/*`,
+`/media/*`, `/Volumes/*` and `/mnt/*` for writable mounts. If there is exactly
+one it is used; if there are several you get a numbered menu (mounts that
+already contain `SCRIPTS/` or `RADIO/` are marked `(EdgeTX)`) and can also type
+a path. You can also pass the SD card root directly (the folder that contains
+`SCRIPTS/`):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Mado540/bf-lua/main/install.sh \
@@ -129,7 +140,9 @@ curl -fsSL https://raw.githubusercontent.com/Mado540/bf-lua/main/install.sh \
 `install.sh` downloads all five files into the two subfolders
 (`SCRIPTS/TOOLS/bf_tools.lua`, `SCRIPTS/TOOLS/BFTOOLS/{bf_probe,bf_modes}.lua`,
 `SCRIPTS/TOOLS/WTSHTF/{bf_blackbox,bf_idle}.lua`) and deletes the old top-level
-`bf_probe.lua` / `bf_modes.lua` / `wtshtf.lua` if present.
+`bf_probe.lua` / `bf_modes.lua` / `wtshtf.lua` if present. When run interactively
+it prints the selected SD card path; if the folder has no `SCRIPTS/` or `RADIO/`
+it warns before continuing.
 
 **Manual — copy the files keeping the two subfolders:**
 
